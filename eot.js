@@ -5,7 +5,7 @@ const dns = require("dns").promises;
 const net = require("net");
 const { execFile } = require("child_process");
 
-const VERSION = "1.3.0";
+const VERSION = "1.0.0";
 const arg = process.argv[2];
 if (arg === "--help") { console.log("Usage: g55eot [file.eot | console | new <name> | --version | --help]"); process.exit(0); }
 if (arg === "--version") { console.log("EOT " + VERSION); process.exit(0); }
