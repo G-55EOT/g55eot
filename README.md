@@ -4,7 +4,7 @@ A small programming language made for fun and learning.
 
 ## Install (needs Node.js 18+)
 
-    npm install -g https://github.com/Vanille-Dev/g55eot/archive/refs/heads/main.tar.gz
+    npm install -g https://github.com/G-55EOT/g55eot/archive/refs/heads/main.tar.gz
 
 ## Use
 

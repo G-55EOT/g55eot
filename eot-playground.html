@@ -41,7 +41,7 @@ const { execFile } = require("child_process");
 const VERSION = "0.1.0";
 const arg = process.argv[2];
 if (arg === "update") {
-  const link = "https://github.com/Vanille-Dev/g55eot/archive/refs/heads/main.tar.gz";
+  const link = "https://github.com/G-55EOT/g55eot/archive/refs/heads/main.tar.gz";
   require("child_process").spawnSync("npm install -g " + link, { shell: true, stdio: "inherit" });
   return;
 }
