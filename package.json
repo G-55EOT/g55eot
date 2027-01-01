@@ -1,6 +1,6 @@
 {
   "name": "g55eot",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "EOT, a small programming language made for fun",
   "license": "SEE LICENSE IN LICENSE",
   "main": "eot.js",

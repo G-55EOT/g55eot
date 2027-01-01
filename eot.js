@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const arg = process.argv[2];
 if (arg === "update") {
   const link = "https://github.com/G-55EOT/g55eot/archive/refs/heads/main.tar.gz";
