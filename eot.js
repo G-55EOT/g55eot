@@ -16,7 +16,7 @@ if (arg === "doctor") { require("./src/tools").doctor(); return; }
 if (arg === "add") { require("./src/add")(process.argv[3]); return; }
 if (arg === "test" || arg === "format") { require("./src/tools")[arg](process.argv[3]); return; }
 if (arg === "watch") { require("./src/watch")(process.argv[3]); return; }
-if (arg === "--help") { console.log("Usage: g55eot [file.eot | console | new <name> | watch <file.eot> | test | format <file.eot> | add <url> | debug <file.eot> | doctor | update | help <tool> | check <file> | coverage <file> | --version | --help]"); process.exit(0); }
+if (arg === "--help") { console.log("Usage: g55eot [file.eot | console | new <name> | watch <file.eot> | test | format <file.eot> | add <url> | debug <file.eot> | doctor | update | help <tool> | check <file> | coverage <file> | --version | --help] \n\nHello, feel free to join our official discord server to get updated about updates : https://discord.gg/UeyNcx2jTJ"); process.exit(0); }
 if (arg === "--version") { console.log("EOT " + VERSION); process.exit(0); }
 if (arg === "new") {
   const name = path.basename(process.argv[3] || "main", ".eot") + ".eot";
