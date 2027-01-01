@@ -1,0 +1,7 @@
+notes = load("notes", [])
+ask text "New note (empty to only list)"
+if `{text}` != "" {
+  notes.push(`{text}`)
+  save("notes", notes)
+}
+for each i, n in notes { show `{i + 1}. {n}` }

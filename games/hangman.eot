@@ -1,0 +1,13 @@
+words = ["code", "robot", "server", "discord"]
+word = pick(words)
+found = []
+lives = 6
+while lives > 0 {
+  view = ""
+  for each c in split(word, "") { view += contains(found, c) ? c : "_" }
+  if view == word { break }
+  ask letter `{view}  (lives: {lives}) Letter?`
+  letter = lower(`{letter}`)
+  if contains(word, letter) and len(letter) == 1 { found.push(letter) } else { lives -= 1 }
+}
+show lives > 0 ? `You found {word}!` : `Lost, the word was {word}`

@@ -21,22 +21,7 @@ exports.test = () => {
 // Fixes the indentation; text inside multi-line strings and comments is kept
 exports.format = (file) => {
   if (!file || !file.endsWith(".eot")) return console.log("Usage: g55eot format file.eot");
-  const source = fs.readFileSync(file, "utf8").replace(/\r/g, "");
-  const tokens = lex(source);
-  const keep = new Set();
-  for (const m of source.matchAll(/`[^`]*`|\/\*[\s\S]*?\*\//g)) {
-    const first = source.slice(0, m.index).split("\n").length;
-    for (let i = 1; i < m[0].split("\n").length; i++) keep.add(first + i);
-  }
-  let depth = 0;
-  const out = source.split("\n").map((line, i) => {
-    const braces = tokens.filter((t) => t.line === i + 1 && t.type === "sym" && "{}[]".includes(t.v));
-    const indent = Math.max(0, depth - (/^\s*[}\]]/.test(line) ? 1 : 0));
-    for (const t of braces) depth += "{[".includes(t.v) ? 1 : -1;
-    if (keep.has(i + 1)) return line;
-    return line.trim() ? "  ".repeat(indent) + line.trim() : "";
-  });
-  fs.writeFileSync(file, out.join("\n"));
+  fs.writeFileSync(file, require("./lang").format(fs.readFileSync(file, "utf8")));
   console.log("Formatted " + file);
 };
 
@@ -89,4 +74,16 @@ exports.check = (file) => {
     console.log(err.message);
     process.exitCode = 1;
   }
+};
+
+const EXERCISES = [
+  ["Show the text Hello EOT", "Hello EOT"], ["Show 12 times 12", "144"], ["Show the numbers 1 to 3, one per line", "1\n2\n3"],
+  ["Write a function that doubles a number, then show it for 21", "42"], ["Show the sum of [4, 8, 15]", "27"],
+];
+exports.exercise = (number, file) => {
+  const ex = EXERCISES[number - 1];
+  if (!ex || !file) return console.log("Usage: g55eot exercise <1-5> file.eot\n" + EXERCISES.map((e, i) => `${i + 1}. ${e[0]}`).join("\n"));
+  const r = spawnSync(process.execPath, [path.join(__dirname, "..", "eot.js"), file], { input: "", encoding: "utf8", timeout: 10000, env: { ...process.env, EOT_TEST: "1" } });
+  const got = r.stdout.trim();
+  console.log(got === ex[1] ? "Correct!" : `Not yet.\nExpected:\n${ex[1]}\nYou got:\n${got}`);
 };

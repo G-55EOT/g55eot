@@ -1,0 +1,19 @@
+# Points only, no money
+func card() { return min(between(1, 13), 10) }
+func value(hand) {
+  total = sum(hand)
+  if 1 in hand and total <= 11 { total += 10 }
+  return total
+}
+me = [card(), card()]
+bank = [card(), card()]
+while value(me) < 21 {
+  ask move `You have {value(me)}. Type hit or stand`
+  if lower(`{move}`) != "hit" { break }
+  me.push(card())
+}
+while value(bank) < 17 { bank.push(card()) }
+a = value(me)
+b = value(bank)
+show `You: {a}, bank: {b}`
+show a > 21 ? "Bank wins" : b > 21 or a > b ? "You win" : a == b ? "Draw" : "Bank wins"

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+- New games and tools, exercises, French error help, secure_password
+- Playground: examples, autosave, download, line numbers, format
+
 ## 0.1.0
 - Tutorial in English and French, list of common errors
 - Tests run automatically on GitHub

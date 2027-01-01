@@ -1,0 +1,4 @@
+ask km "Distance in km?"
+show `{km} km = {round(km * 0.621371 * 100) / 100} miles`
+ask c "Temperature in C?"
+show `{c} C = {c * 9 / 5 + 32} F`

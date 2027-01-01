@@ -1,0 +1,9 @@
+func timer(label, minutes) {
+  for each left in 1..minutes {
+    show `{label}: {minutes - left + 1} min left`
+    wait 60
+  }
+}
+timer("Work", 25)
+timer("Break", 5)
+show "Done!"

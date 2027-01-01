@@ -15,9 +15,10 @@ a{color:var(--accent)}
 .ed{position:relative}.ed textarea,.ed #hl{margin:0;font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:break-word;tab-size:2}
 .ed #hl{position:absolute;inset:0;overflow:hidden;pointer-events:none}.ed textarea{position:relative;display:block;background:transparent;color:transparent;caret-color:var(--fg);resize:none}
 .k{color:var(--accent);font-weight:bold}.s{color:#2e9e4f}.n{color:#c96a12}.c{color:#888}
+.wrap{display:flex;gap:6px}.wrap .ed{flex:1;min-width:0}#nums{margin:0;padding:10px 4px;font:14px/1.5 ui-monospace,monospace;text-align:right;overflow:hidden;color:#888;white-space:pre}.ed textarea,.ed #hl{white-space:pre!important;overflow-wrap:normal!important}select{padding:8px}
 </style>
 <h1>EOT Playground</h1>
-<div class="ed"><pre id="hl" aria-hidden="true"></pre><textarea id="code" rows="14" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="EOT code">ask name "What is your name?"
+<div class="wrap"><pre id="nums" aria-hidden="true" style="min-height:0;width:auto;border:0;background:none"></pre><div class="ed"><pre id="hl" aria-hidden="true"></pre><textarea id="code" rows="14" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="EOT code">ask name "What is your name?"
 show "Hello " + name
 
 func double(n) {
@@ -27,8 +28,8 @@ func double(n) {
 for each x in [1, 2, 3] {
   show double(x)
 }
-</textarea></div>
-<button id="run">Run</button><button id="stop">Stop</button><button id="share">Share</button>
+</textarea></div></div>
+<button id="run">Run</button><button id="stop">Stop</button><button id="share">Share</button><button id="fmt">Format</button><button id="dl">Download</button><select id="ex" aria-label="Examples"><option value="">Examples</option></select>
 <pre id="out" aria-live="polite"></pre>
 <input id="answer" placeholder="Answer here, then press Enter" hidden>
 <script>
@@ -60,6 +61,33 @@ $("share").onclick = () => {
   location.hash = "code=" + encodeURIComponent($("code").value);
   $out.textContent = "Copy this link:\n" + location.href;
 };
+const EXAMPLES = {
+  Hello: 'show "Hello"', Loop: 'for each i in 1..5 { show i }',
+  Guess: 'n = between(1, 10)\nask g "Guess 1-10"\nshow g == n ? "Yes!" : `No, it was {n}`',
+  Class: 'class Dog {\n  func bark() { return "Woof" }\n}\nshow new Dog().bark()',
+};
+const put = (code) => { $("code").value = code; refresh(); };
+function refresh() {
+  paint();
+  const count = $("code").value.split("\n").length;
+  $("nums").textContent = Array.from({ length: count }, (_, i) => i + 1).join("\n");
+  $("nums").style.height = $("code").clientHeight + "px";
+  try { localStorage.setItem("eot-code", $("code").value); } catch {}
+}
+for (const name of Object.keys(EXAMPLES)) $("ex").append(new Option(name));
+$("ex").onchange = () => { if (EXAMPLES[$("ex").value] && confirm("Replace your code?")) put(EXAMPLES[$("ex").value]); $("ex").value = ""; };
+$("fmt").onclick = () => { try { put(EOT.format($("code").value)); } catch (e) { $out.textContent = e.message; } };
+$("dl").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([$("code").value], { type: "text/plain" }));
+  a.download = "main.eot";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+try { const kept = localStorage.getItem("eot-code"); if (kept && !saved) $("code").value = kept; } catch {}
+$("code").addEventListener("input", refresh);
+$("code").addEventListener("scroll", () => { $("nums").scrollTop = $("code").scrollTop; $("hl").scrollLeft = $("code").scrollLeft; });
+refresh();
 let busy = false;
 $("stop").onclick = () => { globalThis.EOT_STOP = true; $("answer").hidden = true; if (input) input(""); };
 $("run").onclick = async () => {

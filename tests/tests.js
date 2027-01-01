@@ -2,6 +2,7 @@ process.chdir(require("path").join(__dirname, ".."));
 const fs = require("fs");
 const { execFileSync } = require("child_process");
 const tests = [
+  ["show len(secure_password(20))", "20"],
   ["class A { func init() { self._s = 1 } }\na = new A()\nshow a._s", "_s is private"],
   ["try { throw {\"type\": \"T\", \"message\": \"m\"} } catch e { show e.type }", "T"],
   ["write \"_m.txt\" \"x\"\nshow 1", "1"],

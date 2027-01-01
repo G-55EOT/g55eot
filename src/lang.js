@@ -233,4 +233,22 @@ function parse(src) {
   return program;
 }
 
-module.exports = { lex, parse, suggest };
+function format(code) {
+  const source = code.replace(/\r/g, "");
+  const tokens = lex(source);
+  const keep = new Set();
+  for (const m of source.matchAll(/`[^`]*`|\/\*[\s\S]*?\*\//g)) {
+    const first = source.slice(0, m.index).split("\n").length;
+    for (let i = 1; i < m[0].split("\n").length; i++) keep.add(first + i);
+  }
+  let depth = 0;
+  const out = source.split("\n").map((line, i) => {
+    const braces = tokens.filter((t) => t.line === i + 1 && t.type === "sym" && "{}[]".includes(t.v));
+    const indent = Math.max(0, depth - (/^\s*[}\]]/.test(line) ? 1 : 0));
+    for (const t of braces) depth += "{[".includes(t.v) ? 1 : -1;
+    if (keep.has(i + 1)) return line;
+    return line.trim() ? "  ".repeat(indent) + line.trim() : "";
+  });
+  return out.join("\n");
+}
+module.exports = { lex, parse, suggest, format };

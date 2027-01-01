@@ -1,0 +1,7 @@
+times = load("playtime", {})
+ask game "Which game?"
+ask minutes "How many minutes?"
+game = `{game}`
+times[game] = get(times, game, 0) + number(minutes)
+save("playtime", times)
+for each name, total in times { show `{name}: {total} min` }

@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
 
-const VERSION = "0.1.1";
+const VERSION = "0.1.2";
 const arg = process.argv[2];
 if (arg === "update") {
   const link = "https://github.com/G-55EOT/g55eot/archive/refs/heads/main.tar.gz";
@@ -11,6 +11,7 @@ if (arg === "update") {
   return;
 }
 if (arg === "check") { require("./src/tools").check(process.argv[3]); return; }
+if (arg === "exercise") { require("./src/tools").exercise(process.argv[3], process.argv[4]); return; }
 if (arg === "help") { require("./src/tools").help(process.argv[3]); return; }
 if (arg === "doctor") { require("./src/tools").doctor(); return; }
 if (arg === "add") { require("./src/add")(process.argv[3]); return; }
@@ -44,7 +45,7 @@ rl.on("close", () => { closed = true; if (waiting) waiting(null); });
 const read = () => queue.length ? Promise.resolve(queue.shift())
   : closed ? Promise.resolve(null) : new Promise((r) => (waiting = r));
 
-const { lex, parse, suggest } = require("./src/lang");
+const { lex, parse, suggest, format } = require("./src/lang");
 
 // ---------- Security helpers ----------
 function allow(what) {
@@ -169,6 +170,15 @@ const builtins = {
     };
     fs.writeFileSync(safePath(file, [".csv"]), check(rows.map((r) => r.map(cell).join(",")).join("\n")));
     return true;
+  },
+  secure_password: (size = 16) => {
+    if (!Number.isInteger(size) || size < 8 || size > 100) throw new Error("Password size: 8 to 100");
+    const source = globalThis.crypto ?? require("crypto").webcrypto;
+    const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!?#%+-";
+    const limit = 256 - (256 % chars.length), byte = new Uint8Array(1);
+    let out = "";
+    while (out.length < size) { source.getRandomValues(byte); if (byte[0] < limit) out += chars[byte[0] % chars.length]; }
+    return out;
   },
   keys: (d) => [...d.keys()],
   read: (f) => fs.readFileSync(safePath(f, [".txt", ".json", ".csv"]), "utf8"),
@@ -690,6 +700,12 @@ async function safeRun(source) {
   catch (err) {
     const red = (t) => (process.stdout.isTTY ? `\x1b[31m${t}\x1b[0m` : t);
     console.log(red("EOT error: " + hide(err.message)));
+    if (process.env.EOT_FR) {
+      const help = [["Unknown variable", "Cette variable n'existe pas : vérifie son nom."], ["unknown command", "Le début de la ligne est mal écrit."],
+        ["expected", "Il manque un symbole : regarde les parenthèses et accolades."], ["unreadable", "Il y a un caractère inconnu (ou ton EOT est trop ancien)."],
+        ["too long", "La boucle ne s'arrête sans doute jamais."], ["Expected a number", "Il faut un nombre ici, pas du texte."]].find(([k]) => err.message.includes(k));
+      if (help) console.log("  Aide : " + help[1]);
+    }
     for (const name of err.trace || []) console.log("  in function " + name);
     if (process.env.EOT_ERROR_LOG) {
       const log = path.join(ROOT, "eot-errors.log");
@@ -732,6 +748,7 @@ async function main() {
 }
 
 if (BROWSER) globalThis.EOT = {
+  format,
   run(source) { globals.clear(); funcs.clear(); classes.clear(); depth = 0; return safeRun(source); },
 };
 else main();
