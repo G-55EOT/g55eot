@@ -1,0 +1,5 @@
+class Dog {
+  func init(name) { self.name = name }
+  func bark() { return self.name + " woof" }
+}
+show new Dog("Rex").bark()

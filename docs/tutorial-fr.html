@@ -1,0 +1,51 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tutoriel EOT</title><style>:root{--bg:#f6f5fa;--fg:#1c1830;--box:#fff}@media(prefers-color-scheme:dark){:root{--bg:#0d0b1a;--fg:#ebe8f7;--box:#171430}}body{font:16px system-ui;max-width:760px;margin:auto;padding:16px;background:var(--bg);color:var(--fg)}a{color:#8a5ce0}pre{background:var(--box);padding:12px;border-radius:8px;overflow:auto}</style></head><body>
+<p><a href="index.html">Documentation</a> | <a href="tutorial.html">English</a></p>
+<h1>Tutoriel EOT</h1>
+<h2>1. Afficher</h2>
+<pre><code>show &quot;Hello&quot;</code></pre>
+<h2>2. Variables</h2>
+<pre><code>name = &quot;Mark&quot;
+show `Hello {name}`</code></pre>
+<h2>3. Calculs</h2>
+<pre><code>show (2 + 3) * 4
+show 7 // 2</code></pre>
+<h2>4. Poser une question</h2>
+<pre><code>ask age &quot;How old is your project?&quot;
+show `Age: {age}`</code></pre>
+<h2>5. Conditions</h2>
+<pre><code>n = 5
+if n &gt; 3 {
+  show &quot;big&quot;
+} else {
+  show &quot;small&quot;
+}</code></pre>
+<h2>6. Boucles</h2>
+<pre><code>for each i in 1..3 {
+  show i
+}</code></pre>
+<h2>7. Listes</h2>
+<pre><code>items = [&quot;a&quot;, &quot;b&quot;]
+items.push(&quot;c&quot;)
+show items[-1]</code></pre>
+<h2>8. Dictionnaires</h2>
+<pre><code>user = {&quot;name&quot;: &quot;Mark&quot;}
+show user[&quot;name&quot;]</code></pre>
+<h2>9. Fonctions</h2>
+<pre><code>func add(a, b) {
+  return a + b
+}
+show add(2, 3)</code></pre>
+<h2>10. Classes</h2>
+<pre><code>class Dog {
+  func init(name) { self.name = name }
+  func bark() { return self.name + &quot;: woof&quot; }
+}
+show new Dog(&quot;Rex&quot;).bark()</code></pre>
+<h2>Erreurs fréquentes</h2>
+<p><code>Unknown variable</code> : La variable n&#x27;existe pas encore : vérifie son nom.</p>
+<p><code>unknown command</code> : Mot mal écrit en début de ligne.</p>
+<p><code>expected &quot;}&quot;</code> : Une accolade manque.</p>
+<p><code>Program too long</code> : Boucle sans fin ou programme trop lourd.</p>
+<p><code>File outside the project folder</code> : Les fichiers doivent rester dans le dossier du projet.</p>
+<p><code>Private address blocked</code> : fetch n&#x27;accepte pas les adresses privées.</p>
+</body></html>

@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EOT tutorial</title><style>:root{--bg:#f6f5fa;--fg:#1c1830;--box:#fff}@media(prefers-color-scheme:dark){:root{--bg:#0d0b1a;--fg:#ebe8f7;--box:#171430}}body{font:16px system-ui;max-width:760px;margin:auto;padding:16px;background:var(--bg);color:var(--fg)}a{color:#8a5ce0}pre{background:var(--box);padding:12px;border-radius:8px;overflow:auto}</style></head><body>
+<p><a href="index.html">Documentation</a> | <a href="tutorial-fr.html">Français</a></p>
+<h1>EOT tutorial</h1>
+<h2>1. Print</h2>
+<pre><code>show &quot;Hello&quot;</code></pre>
+<h2>2. Variables</h2>
+<pre><code>name = &quot;Mark&quot;
+show `Hello {name}`</code></pre>
+<h2>3. Math</h2>
+<pre><code>show (2 + 3) * 4
+show 7 // 2</code></pre>
+<h2>4. Questions</h2>
+<pre><code>ask age &quot;How old is your project?&quot;
+show `Age: {age}`</code></pre>
+<h2>5. Conditions</h2>
+<pre><code>n = 5
+if n &gt; 3 {
+  show &quot;big&quot;
+} else {
+  show &quot;small&quot;
+}</code></pre>
+<h2>6. Loops</h2>
+<pre><code>for each i in 1..3 {
+  show i
+}</code></pre>
+<h2>7. Lists</h2>
+<pre><code>items = [&quot;a&quot;, &quot;b&quot;]
+items.push(&quot;c&quot;)
+show items[-1]</code></pre>
+<h2>8. Dictionaries</h2>
+<pre><code>user = {&quot;name&quot;: &quot;Mark&quot;}
+show user[&quot;name&quot;]</code></pre>
+<h2>9. Functions</h2>
+<pre><code>func add(a, b) {
+  return a + b
+}
+show add(2, 3)</code></pre>
+<h2>10. Classes</h2>
+<pre><code>class Dog {
+  func init(name) { self.name = name }
+  func bark() { return self.name + &quot;: woof&quot; }
+}
+show new Dog(&quot;Rex&quot;).bark()</code></pre>
+<h2>Common errors</h2>
+<p><code>Unknown variable</code> : The variable does not exist yet: check its name.</p>
+<p><code>unknown command</code> : A misspelled word starts the line.</p>
+<p><code>expected &quot;}&quot;</code> : A brace is missing.</p>
+<p><code>Program too long</code> : Endless loop or program too heavy.</p>
+<p><code>File outside the project folder</code> : Files must stay in the project folder.</p>
+<p><code>Private address blocked</code> : fetch refuses private addresses.</p>
+</body></html>

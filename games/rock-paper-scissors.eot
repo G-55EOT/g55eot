@@ -1,0 +1,15 @@
+moves = ["rock", "paper", "scissors"]
+beats = {"rock": "scissors", "paper": "rock", "scissors": "paper"}
+score = 0
+for each round in 1..3 {
+  ask me "rock, paper or scissors?"
+  me = lower(me)
+  if not contains(moves, me) {
+    show "Unknown move"
+    continue
+  }
+  bot = moves[between(0, 2)]
+  show `I play {bot}`
+  if beats[me] == bot { score += 1 }
+}
+show `You won {score} round(s)`

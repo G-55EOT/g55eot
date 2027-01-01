@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EOT documentation</title>
+<style>@media(prefers-color-scheme:light){body{background:#f6f5fa!important;color:#1c1830!important}pre{background:#fff!important}}body{font:16px system-ui;max-width:760px;margin:auto;padding:16px;background:#0d0b1a;color:#ebe8f7}h1,a{color:#b794ff}pre{background:#171430;padding:12px;border-radius:8px;overflow:auto}</style></head>
+<body><p><a href="tutorial.html">Tutorial</a> | <a href="tutorial-fr.html">Tutoriel</a></p><h1>EOT documentation</h1><input id="search" placeholder="Search" aria-label="Search" style="width:100%;padding:8px">
+<h2>Install</h2><pre><code>npm install -g https://github.com/Vanille-Dev/g55eot/archive/refs/heads/main.tar.gz</code></pre>
+<h2>Commands</h2><pre><code>g55eot new main
+g55eot main.eot
+g55eot watch main.eot
+g55eot test
+g55eot format main.eot</code></pre>
+<h2>Basics</h2>
+<pre><code>name = &quot;Mark&quot;
+show `Hello {name}`
+show 2 ** 8</code></pre>
+<h2>Conditions and loops</h2>
+<pre><code>for each n in range(1, 3) {
+  if n == 2 { continue }
+  show n
+}</code></pre>
+<h2>Functions and closures</h2>
+<pre><code>func counter() {
+  n = 0
+  return func() {
+    n += 1
+    return n
+  }
+}
+next = counter()
+show next()
+show next()</code></pre>
+<h2>Classes and inheritance</h2>
+<pre><code>class Animal {
+  func init(name) { self.name = name }
+  func hello() { return &quot;I am &quot; + self.name }
+}
+class Dog extends Animal {
+  func bark() { return &quot;Woof&quot; }
+}
+d = new Dog(&quot;Rex&quot;)
+show d.hello()
+show d.bark()</code></pre>
+<h2>Saving data</h2>
+<pre><code>save(&quot;score&quot;, load(&quot;score&quot;, 0) + 10)
+show load(&quot;score&quot;)</code></pre>
+<h2>Comments</h2>
+<pre><code># one line
+/* several
+   lines */
+show &quot;ok&quot;</code></pre>
+<h2>Tests</h2>
+<pre><code>assert(2 + 2 == 4, &quot;math is broken&quot;)
+show &quot;passed&quot;</code></pre>
+<h2>Website</h2>
+<pre><code>page &quot;/hello&quot; func(req) {
+  return &quot;Hello &quot; + escape(get(req[&quot;query&quot;], &quot;name&quot;, &quot;stranger&quot;))
+}
+static &quot;/files&quot; &quot;public&quot;
+serve &quot;Not found&quot;</code></pre>
+<h2>Modules</h2>
+<pre><code># math.eot contains: func double(n) { return n * 2 }
+import &quot;math.eot&quot; as math
+show math.double(4)</code></pre>
+<h2>Repeated task</h2>
+<pre><code>every 60 {
+  show &quot;One more minute&quot;
+}</code></pre>
+<h2>Discord command</h2>
+<pre><code>command &quot;dice&quot; &quot;Roll a dice&quot; func(sides) {
+  return {&quot;title&quot;: &quot;Dice&quot;, &quot;description&quot;: &quot;You got &quot; + between(1, number(sides))}
+}
+start_bot</code></pre>
+<h2>Accounts and sessions</h2>
+<pre><code>hash = hash_password(&quot;correct horse&quot;)
+show check_password(&quot;correct horse&quot;, hash)
+token = session_create(&quot;mark&quot;)
+show session_user(token)</code></pre>
+<h2>Libraries</h2>
+<pre><code># g55eot add https://raw.githubusercontent.com/USER/REPO/main/math.eot
+import &quot;eot_modules/math.eot&quot; as math</code></pre>
+<h2>Discord button</h2>
+<pre><code>command &quot;hello&quot; &quot;Say hello&quot; func() {
+  return {&quot;title&quot;: &quot;Hello&quot;, &quot;button&quot;: &quot;Click me&quot;, &quot;reply&quot;: &quot;You clicked!&quot;}
+}
+start_bot</code></pre>
+<h2>Ranges, slices and short conditions</h2>
+<pre><code>items = [10, 20, 30, 40]
+for each i in 1..3 { show i }
+show items[-1]
+show slice(items, 0, 3)
+show items[0] &gt; 5 ? &quot;big&quot; : &quot;small&quot;</code></pre>
+<h2>New in 0.0.9</h2>
+<pre><code>switch 2 {
+  case 1, 2, 3 { show &quot;low&quot; }
+}
+
+func user() { return &quot;Mark&quot;, 5 }
+name, level = user()
+
+class B extends A {
+  func hi() { return super.hi() + &quot;!&quot; }
+}
+
+try { show x } catch e { show e } finally { show &quot;done&quot; }
+show format_date(now(), &quot;DD/MM/YYYY&quot;)
+pages = await_all([&quot;https://example.com&quot;, &quot;https://example.org&quot;])</code></pre>
+<h2>New in 0.0.10</h2>
+<pre><code>func greet(name: text, mark = &quot;!&quot;) { return name + mark }
+show greet(mark: &quot;?&quot;, name: &quot;Mark&quot;)
+{name, level} = {&quot;name&quot;: &quot;Mark&quot;, &quot;level&quot;: 5}
+enum Color { Red, Green }
+show user?.name
+show 7 // 2
+show find_all(&quot;a1b22&quot;, &quot;[0-9]+&quot;)
+show parse_csv(&quot;a,b&quot;)
+seed(42)
+start = clock()
+# Tools: g55eot debug main.eot, g55eot doctor</code></pre>
+<p>Do not run code from people you do not trust.</p></body></html>
+<h2>New in 0.0.13</h2>
+<pre><code>x **= 2
+name = value ?? "default"
+if 2 in [1, 2] { show "yes" }
+for each key, value in {"a": 1} { show key }
+double = x =&gt; x * 2
+show "eot".upper()
+show [3, 1, 2].sort()
+page "/user/:id" func(req) { return escape(req["params"]["id"]) }
+page "404" "Not found"
+# Help: g55eot help pick</code></pre>
+<h2>New in 0.0.14</h2>
+<pre><code>throw {"type": "NotFound", "message": "No user"}
+page "layout" func(content, req) { return "&lt;nav&gt;Menu&lt;/nav&gt;" + content }
+html = csrf_field(req)
+daily "09:00" { discord("Good morning") }
+welcome "CHANNEL_ID" "Welcome {user}"
+admin_command "clear" "Admins only" func() { return "Done" }
+command "game" "Pick a game" func() { return {"title": "Games", "menu": ["quiz", "rpg"]} }
+# Tools: g55eot check main.eot, g55eot coverage main.eot</code></pre>
+<script>
+document.getElementById("search").oninput = (e) => {
+  const q = e.target.value.toLowerCase();
+  for (const h of document.querySelectorAll("h2")) {
+    const pre = h.nextElementSibling;
+    h.hidden = pre.hidden = !(h.textContent + pre.textContent).toLowerCase().includes(q);
+  }
+};
+</script>

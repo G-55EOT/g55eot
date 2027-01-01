@@ -1,0 +1,2 @@
+func greet(name = "you") { return "Hi " + name }
+show greet()

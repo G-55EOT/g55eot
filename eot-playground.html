@@ -12,9 +12,12 @@ textarea,pre,input{box-sizing:border-box;width:100%;background:var(--box);color:
 pre{min-height:160px;white-space:pre-wrap;overflow-wrap:anywhere}
 button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 20px;margin:8px 8px 8px 0;font:inherit}
 a{color:var(--accent)}
+.ed{position:relative}.ed textarea,.ed #hl{margin:0;font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:break-word;tab-size:2}
+.ed #hl{position:absolute;inset:0;overflow:hidden;pointer-events:none}.ed textarea{position:relative;display:block;background:transparent;color:transparent;caret-color:var(--fg);resize:none}
+.k{color:var(--accent);font-weight:bold}.s{color:#2e9e4f}.n{color:#c96a12}.c{color:#888}
 </style>
 <h1>EOT Playground</h1>
-<textarea id="code" rows="14" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="EOT code">ask name "What is your name?"
+<div class="ed"><pre id="hl" aria-hidden="true"></pre><textarea id="code" rows="14" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="EOT code">ask name "What is your name?"
 show "Hello " + name
 
 func double(n) {
@@ -24,221 +27,80 @@ func double(n) {
 for each x in [1, 2, 3] {
   show double(x)
 }
-</textarea>
-<button id="run">Run</button><button id="stop">Stop</button>
+</textarea></div>
+<button id="run">Run</button><button id="stop">Stop</button><button id="share">Share</button>
 <pre id="out" aria-live="polite"></pre>
 <input id="answer" placeholder="Answer here, then press Enter" hidden>
 <script>
-const MAX_STEPS = 1e6, MAX_DEPTH = 200, MAX_SIZE = 1e5;
-const $ = (id) => document.getElementById(id);
-const files = new Map();
-let stopped = false, waiting = null, lines = 0, busy = false;
-function add(node) {
-  if (++lines > 500) throw new Error("Too much output");
-  $("out").append(node, "\n");
-}
-const print = (s) => add(String(s));
-function link(url) {
-  const a = document.createElement("a");
-  a.href = a.textContent = url;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
-  add(a);
-}
-const read = () => new Promise((resolve) => {
-  waiting = resolve;
-  $("answer").hidden = false;
-  $("answer").focus();
-});
-function reply(value) {
-  if (!waiting) return;
-  $("answer").hidden = true;
-  $("answer").value = "";
-  waiting(value);
-  waiting = null;
-}
-// ---------- Lexer ----------
-function lex(src) {
-  const re = /([ \t\r]+|#[^\n]*)|(\n)|("(?:\\.|[^"\\\n])*"|`[^`]*`)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|(==|!=|<=|>=|\*\*|\+=|-=|\*=|\/=|[-+*/%<>=()[\]{},:.])/y;
-  const out = [];
-  let line = 1;
-  while (re.lastIndex < src.length) {
-    const m = re.exec(src);
-    if (!m) throw new Error(`Line ${line}: unreadable character`);
-    if (m[1]) continue;
-    const type = m[2] ? "nl" : m[3] ? (m[3][0] === "`" ? "tpl" : "str") : m[4] ? "num" : m[5] ? "name" : "sym";
-    const v = m[3] ? m[3].slice(1, -1).replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c))
-      : m[4] ? Number(m[4]) : m[0];
-    out.push({ type, v, line });
-    line += m[0].split("\n").length - 1;
-  }
-  out.push({ type: "end", v: "end of file", line });
-  return out;
-}
+const MODULES = {
+"eot": function (module, exports, require, process, console) {
+const fs = require("fs");
+const path = require("path");
+const { execFile } = require("child_process");
 
-// ---------- Suggestions ----------
-const WORDS = ["show", "ask", "open", "wait", "serve", "page", "import", "write", "return", "break", "continue", "repeat", "while", "for", "if", "try", "func", "const", "throw", "asset", "command", "start_bot"];
-function distance(a, b) {
-  let row = [...Array(b.length + 1).keys()];
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++)
-      next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    row = next;
-  }
-  return row[b.length];
+const VERSION = "0.1.0";
+const arg = process.argv[2];
+if (arg === "update") {
+  const link = "https://github.com/Vanille-Dev/g55eot/archive/refs/heads/main.tar.gz";
+  require("child_process").spawnSync("npm install -g " + link, { shell: true, stdio: "inherit" });
+  return;
 }
-function suggest(word, list) {
-  const best = list.map((w) => [distance(word, w), w]).sort((a, b) => a[0] - b[0])[0];
-  return best && best[0] <= 2 && word.length > 2 ? `. Did you mean "${best[1]}"?` : "";
+if (arg === "check") { require("./src/tools").check(process.argv[3]); return; }
+if (arg === "help") { require("./src/tools").help(process.argv[3]); return; }
+if (arg === "doctor") { require("./src/tools").doctor(); return; }
+if (arg === "add") { require("./src/add")(process.argv[3]); return; }
+if (arg === "test" || arg === "format") { require("./src/tools")[arg](process.argv[3]); return; }
+if (arg === "watch") { require("./src/watch")(process.argv[3]); return; }
+if (arg === "--help") { console.log("Usage: g55eot [file.eot | console | new <name> | watch <file.eot> | test | format <file.eot> | add <url> | debug <file.eot> | doctor | update | help <tool> | check <file> | coverage <file> | --version | --help]"); process.exit(0); }
+if (arg === "--version") { console.log("EOT " + VERSION); process.exit(0); }
+if (arg === "new") {
+  const name = path.basename(process.argv[3] || "main", ".eot") + ".eot";
+  try { fs.writeFileSync(name, 'show "Hello from EOT"\n', { flag: "wx" }); console.log("Created " + name); }
+  catch { console.log("Cannot create " + name + " (does it already exist?)"); }
+  process.exit(0);
 }
+const DEBUG = arg === "debug", COVER = arg === "coverage";
+const covered = new Set();
+const file = path.resolve(DEBUG ? process.argv[3] || "main.eot" : COVER ? process.argv[3] || "main.eot" : arg && arg !== "console" ? arg : "site.eot");
+const ROOT = fs.realpathSync(path.dirname(file));
+const TIME_LIMIT = Number(process.env.EOT_TIME_LIMIT) || 0;
+const { MAX_STEPS, MAX_DEPTH, MAX_SIZE } = require("./src/config");
+const { safeFetch: fetchSafe } = require("./src/net");
+let restricted = 0;
+const BROWSER = Boolean(process.env.EOT_BROWSER);
+const safeFetch = async (link) => { allow("web"); return fetchSafe(link); };
 
-// ---------- Parser (builds the tree) ----------
-const LEVEL = { or: 1, and: 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6, "**": 7 };
+// ---------- Input ----------
+const queue = [];
+let waiting = null, closed = false;
+const rl = require("readline").createInterface({ input: process.stdin });
+rl.on("line", (l) => (waiting ? (waiting(l), (waiting = null)) : queue.push(l)));
+rl.on("close", () => { closed = true; if (waiting) waiting(null); });
+const read = () => queue.length ? Promise.resolve(queue.shift())
+  : closed ? Promise.resolve(null) : new Promise((r) => (waiting = r));
 
-function parse(src) {
-  const t = lex(src);
-  let p = 0;
-  const is = (v) => t[p].type !== "str" && t[p].v === v;
-  const fail = (msg) => { throw new Error(`Line ${t[p].line}: ${msg}`); };
-  const eat = (v) => is(v) && ++p;
-  const need = (v) => eat(v) || fail(`expected "${v}"`);
-  const skip = () => { while (eat("\n")); };
-  const name = () => (t[p].type === "name" ? t[p++].v : fail("expected a name"));
+const { lex, parse, suggest } = require("./src/lang");
 
-  function list(close, item) {
-    const items = [];
-    skip();
-    while (!eat(close)) {
-      items.push(item());
-      skip();
-      if (!eat(",")) { need(close); break; }
-      skip();
-    }
-    return items;
-  }
-  function atom() {
-    const k = t[p];
-    if (k.type === "tpl") {
-      p++;
-      const parts = k.v.split(/\{([^{}\n]+)\}/).map((x, i) => (i % 2 ? parse("show " + x)[0].a : { op: "lit", v: x }));
-      return { op: "template", parts };
-    }
-    if (eat("func")) return { op: "lambda", ...signature() };
-    if (eat("new")) { const n = name(); need("("); return { op: "new", name: n, args: list(")", expr) }; }
-    if (k.type === "num" || k.type === "str") { p++; return { op: "lit", v: k.v }; }
-    if (eat("true")) return { op: "lit", v: true };
-    if (eat("null")) return { op: "lit", v: null };
-    if (eat("false")) return { op: "lit", v: false };
-    if (eat("-")) return { op: "neg", a: postfix() };
-    if (eat("not")) return { op: "not", a: expr(3) };
-    if (eat("random")) return { op: "random", a: postfix() };
-    if (eat("(")) { skip(); const e = expr(); skip(); need(")"); return e; }
-    if (eat("[")) return { op: "list", items: list("]", expr) };
-    if (eat("{")) return { op: "dict", items: list("}", () => { const key = expr(); need(":"); return [key, expr()]; }) };
-    const id = name();
-    if (eat("(")) return { op: "call", name: id, args: list(")", expr), line: k.line };
-    return { op: "var", name: id };
-  }
-  function postfix() {
-    let e = atom();
-    for (;;) {
-      if (eat("[")) { e = { op: "index", a: e, i: expr() }; need("]"); }
-      else if (eat(".")) {
-        const n = name();
-        e = eat("(") ? { op: "method", a: e, name: n, args: list(")", expr) } : { op: "index", a: e, i: { op: "lit", v: n } };
-      } else break;
-    }
-    return e;
-  }
-  function expr(min = 1) {
-    let a = postfix();
-    while (t[p].type !== "str" && Object.hasOwn(LEVEL, t[p].v) && LEVEL[t[p].v] >= min) {
-      const o = t[p++].v;
-      a = { op: "bin", o, a, b: expr(LEVEL[o] + (o === "**" ? 0 : 1)) };
-    }
-    return a;
-  }
-  function block() {
-    need("{");
-    const body = [];
-    skip();
-    while (!eat("}")) {
-      if (t[p].type === "end") fail('missing "}"');
-      body.push(statement());
-      skip();
-    }
-    return body;
-  }
-  function signature() {
-    need("(");
-    const params = list(")", () => ({ name: name(), def: eat("=") ? expr() : null }));
-    return { params, body: block() };
-  }
-  function statement() {
-    const line = t[p].line;
-    const s = (op, rest) => ({ op, line, ...rest });
-    if (eat("throw")) return s("throw", { a: expr() });
-    if (eat("const")) { const n = name(); need("="); return s("const", { name: n, a: expr() }); }
-    if (eat("show")) return s("show", { a: expr() });
-    if (eat("open")) return s("open", { a: expr() });
-    if (eat("wait")) return s("wait", { a: expr() });
-    if (eat("serve")) return s("serve", { a: expr() });
-    if (eat("import")) return s("import", { a: expr() });
-    if (eat("page")) return s("page", { a: expr(), b: expr() });
-    if (eat("asset")) return s("asset", { a: expr(), b: expr() });
-    if (eat("command")) return s("command", { a: expr(), b: expr(), c: expr() });
-    if (eat("start_bot")) return s("start_bot");
-    if (eat("write")) return s("write", { a: expr(), b: expr() });
-    if (eat("ask")) return s("ask", { name: name(), a: expr() });
-    if (eat("return")) return s("return", { a: is("\n") || is("}") ? null : expr() });
-    if (eat("break")) return s("break");
-    if (eat("continue")) return s("continue");
-    if (eat("repeat")) return s("repeat", { a: expr(), body: block() });
-    if (eat("while")) return s("while", { a: expr(), body: block() });
-    if (eat("for")) { eat("each"); const n = name(); need("in"); return s("for", { name: n, a: expr(), body: block() }); }
-    if (eat("if")) {
-      const node = s("if", { a: expr(), body: block(), other: [] });
-      if (eat("else")) node.other = is("if") ? [statement()] : block();
-      return node;
-    }
-    if (eat("try")) { const body = block(); need("catch"); return s("try", { body, name: name(), other: block() }); }
-    if (eat("func")) { const n = name(); return s("func", { name: n, ...signature() }); }
-    if (eat("class")) {
-      const n = name();
-      const body = block();
-      if (body.some((x) => x.op !== "func")) fail("a class can only contain functions");
-      return s("class", { name: n, methods: new Map(body.map((x) => [x.name, x])) });
-    }
-    if (eat("switch")) {
-      const node = s("switch", { a: expr(), cases: [], other: [] });
-      need("{"); skip();
-      while (!eat("}")) {
-        if (eat("default")) node.other = block();
-        else { if (!eat("case")) fail('expected "case"'); node.cases.push([expr(), block()]); }
-        skip();
-      }
-      return node;
-    }
-    const target = expr();
-    for (const o of ["=", "+=", "-=", "*=", "/="]) {
-      if (eat(o)) {
-        if (target.op !== "var" && target.op !== "index") fail("cannot assign to this");
-        return s("set", { o, target, a: expr() });
-      }
-    }
-    if (target.op !== "call" && target.op !== "method") fail("unknown command" + (target.op === "var" ? suggest(target.name, WORDS) : ""));
-    return s("expr", { a: target });
-  }
-
-  const program = [];
-  skip();
-  while (t[p].type !== "end") {
-    program.push(statement());
-    if (!is("\n") && t[p].type !== "end") fail("one command per line");
-    skip();
-  }
-  return program;
+// ---------- Security helpers ----------
+function allow(what) {
+  if (restricted && !process.env.EOT_TRUST_MODULES) throw new Error(`Downloaded libraries cannot use ${what}`);
+  if ((process.env.EOT_DENY || "").split(",").includes(what)) throw new Error("Permission denied: " + what);
+}
+function safePath(name, extensions) {
+  allow("files");
+  const full = path.resolve(ROOT, String(name));
+  const real = fs.existsSync(full) ? fs.realpathSync(full)
+    : path.join(fs.realpathSync(path.dirname(full)), path.basename(full));
+  if (!real.startsWith(ROOT + path.sep)) throw new Error("File outside the project folder");
+  if (!extensions.includes(path.extname(real))) throw new Error("Allowed files: " + extensions.join(" "));
+  if (fs.existsSync(real) && fs.statSync(real).size > MAX_SIZE) throw new Error("File too big");
+  return real;
+}
+// Data kept by save() and load()
+function store() {
+  const file = safePath("eot-data.json", [".json"]);
+  const toMap = (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? new Map(Object.entries(v)) : v);
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8"), toMap) : new Map();
 }
 
 // ---------- Interpreter ----------
@@ -269,9 +131,84 @@ const builtins = {
   min: (...n) => Math.min(...n.map(num)),
   max: (...n) => Math.max(...n.map(num)),
   push: (l, v) => { l.push(v); return check(l); },
+  get: (box, key, fallback = null) => (box instanceof Map ? (box.has(text(key)) ? box.get(text(key)) : fallback) : box.at(num(key)) ?? fallback),
+  save: (key, v) => {
+    const data = store(); data.set(text(key), v);
+    const json = text(data);
+    if (json.length > MAX_SIZE) throw new Error("Saved data is too big");
+    const target = safePath("eot-data.json", [".json"]);
+    const temp = target + "." + process.pid + ".tmp";
+    fs.writeFileSync(temp, json, { flag: "wx" });
+    fs.renameSync(temp, target);
+    return true;
+  },
+  load: (key, fallback = null) => { const data = store(); return data.has(text(key)) ? data.get(text(key)) : fallback; },
+  assert: (ok, message = "Assertion failed") => { if (!ok) throw new Error(text(message)); return true; },
+  ...require("./src/auth"),
+  slice: (box, start, end) => {
+    if (!Array.isArray(box) && typeof box !== "string") throw new Error("slice needs a list or a text");
+    return box.slice(num(start), end === undefined ? undefined : num(end));
+  },
+  format_date: (value, pattern = "DD/MM/YYYY") => {
+    const d = new Date(text(value));
+    if (Number.isNaN(d.getTime())) throw new Error("Bad date");
+    const two = (n) => String(n).padStart(2, "0");
+    const parts = { YYYY: d.getFullYear(), MM: two(d.getMonth() + 1), DD: two(d.getDate()), HH: two(d.getHours()), mm: two(d.getMinutes()), ss: two(d.getSeconds()) };
+    return text(pattern).replace(/YYYY|MM|DD|HH|mm|ss/g, (k) => parts[k]);
+  },
+  await_all: (links) => {
+    if (!Array.isArray(links) || links.length > 10) throw new Error("await_all needs a list of 10 links at most");
+    return Promise.all(links.map(safeFetch));
+  },
+  matches: (s, p) => regex(s, p, false),
+  find_all: (s, p) => regex(s, p, true),
+  parse_csv: (s, separator) => parseCsv(s, separator),
+  seed: (n) => {
+    let state = num(n) >>> 0;
+    rand = () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let x = Math.imul(state ^ (state >>> 15), state | 1);
+      x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+    return true;
+  },
+  clock: () => Math.round(performance.now()),
+  sum: (l) => l.reduce((total, x) => total + num(x), 0),
+  unique: (l) => [...new Set(l)],
+  shuffle: (l) => {
+    const out = [...l];
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    return out;
+  },
+  pick: (l) => (l.length ? l[Math.floor(rand() * l.length)] : null),
+  pad: (v, size, fill = " ") => {
+    if (num(size) > MAX_SIZE) throw new Error("Value too big");
+    return text(v).padStart(size, text(fill));
+  },
+  starts_with: (s, part) => text(s).startsWith(text(part)),
+  ends_with: (s, part) => text(s).endsWith(text(part)),
+  add_days: (date, days) => {
+    const d = new Date(text(date));
+    d.setDate(d.getDate() + num(days));
+    if (Number.isNaN(d.getTime())) throw new Error("Bad date");
+    return d.toISOString();
+  },
+  env: (name) => (allow("secrets"), process.env["EOT_PUBLIC_" + text(name).toUpperCase()] ?? ""),
+  write_csv: (file, rows) => {
+    // A leading quote stops spreadsheets from running a cell as a formula
+    const cell = (x) => {
+      let s = text(x);
+      if (typeof x === "string" && /^[=+\-@]/.test(s)) s = "'" + s;
+      return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+    };
+    fs.writeFileSync(safePath(file, [".csv"]), check(rows.map((r) => r.map(cell).join(",")).join("\n")));
+    return true;
+  },
   keys: (d) => [...d.keys()],
-  read: (f) => fs.readFileSync(safePath(f, [".txt", ".json"]), "utf8"),
-  secret: (name) => process.env["EOT_" + text(name).toUpperCase()] ?? "",
+  read: (f) => fs.readFileSync(safePath(f, [".txt", ".json", ".csv"]), "utf8"),
+  fetch: safeFetch,
+  secret: (name) => (allow("secrets"), process.env)["EOT_" + text(name).toUpperCase()] ?? "",
   discord: async (message) => {
     allow("discord");
     const url = process.env.DISCORD_WEBHOOK || "";
@@ -292,7 +229,7 @@ const builtins = {
   number: (v) => num(Number(v)),
   type: (v) => v === null ? "null" : Array.isArray(v) ? "list" : v instanceof Map ? "dictionary" : typeof v === "string" ? "text" : typeof v,
   now: () => new Date().toISOString(),
-  between: (a, b) => Math.floor(Math.random() * (num(b) - num(a) + 1)) + a,
+  between: (a, b) => Math.floor(rand() * (num(b) - num(a) + 1)) + a,
   range: (a, b) => {
     const size = num(b) - num(a) + 1;
     if (size > MAX_SIZE) throw new Error("Value too big");
@@ -310,21 +247,42 @@ const builtins = {
   },
 };
 
-builtins.read = (f) => { if (!files.has(f)) throw new Error("No such file: " + f); return files.get(f); };
-for (const n of ["fetch", "secret", "discord"]) builtins[n] = () => { throw new Error(n + " is not available in the browser"); };
-
+const TEXT_METHODS = "len upper lower split trim replace contains starts_with ends_with pad matches find_all".split(" ");
+const LIST_METHODS = "len push sort reverse remove contains join slice sum unique shuffle pick map filter find".split(" ");
+const ARITY = Object.fromEntries("len:1 upper:1 lower:1 split:2 join:2 round:1 sqrt:1 push:2 keys:1 read:1 fetch:1 escape:1 replace:3 contains:2 trim:1 sort:1 reverse:1 remove:2 number:1 type:1 now:0 between:2 range:2 to_json:1 from_json:1 secret:1 discord:1 matches:2 find_all:2 seed:1 clock:0 await_all:1 sum:1 unique:1 shuffle:1 pick:1 starts_with:2 ends_with:2 add_days:2 env:1 write_csv:2"
+  .split(" ").map((x) => { const [name, count] = x.split(":"); return [name, [Number(count), Number(count)]]; }));
+function guard(box, key, from) {
+  if (owners.has(box) && String(key).startsWith("_") && from.name !== "self") throw new Error(`${key} is private`);
+}
 function position(box, i) {
+  if (!(box instanceof Map) && i < 0) i += box?.length;
   if (box instanceof Map) return String(i);
   if ((Array.isArray(box) || typeof box === "string") && Number.isInteger(i) && i >= 0 && i < box.length) return i;
   throw new Error("Bad index: " + text(i));
 }
 
+// Fast path: constants, variables and number maths need no "await"
+const MISS = Symbol("miss");
+function quick(n, scope) {
+  if (n.op === "lit") return n.v;
+  if (n.op === "var") return scope.has(n.name) ? scope.get(n.name) : MISS;
+  if (n.op !== "bin") return MISS;
+  const a = quick(n.a, scope), b = quick(n.b, scope);
+  if (typeof a !== "number" || typeof b !== "number") return MISS;
+  const r = n.o === "+" ? a + b : n.o === "-" ? a - b : n.o === "*" ? a * b : n.o === "<" ? a < b : n.o === ">" ? a > b : MISS;
+  return typeof r === "number" && !Number.isFinite(r) ? MISS : r;
+}
 async function value(n, scope) {
+  if (BROWSER && steps % 500 === 0) await new Promise((r) => setTimeout(r));
+  if (globalThis.EOT_STOP) throw new Error("Stopped");
+  const fast = quick(n, scope);
+  if (fast !== MISS && ++steps <= MAX_STEPS) return fast;
   if (++steps > MAX_STEPS) throw new Error("Program too long (infinite loop?)");
-  if (steps % 1000 === 0 && 0 > (Number(process.env.EOT_MEMORY_MB) || 200) * 1048576)
+  if (steps % 1000 === 0 && process.memoryUsage().heapUsed > (Number(process.env.EOT_MEMORY_MB) || 200) * 1048576)
     throw new Error("Memory limit reached");
-  const limit = 0;
-  if (limit && Date.now() - started > limit * 1000) throw new Error("Time limit reached");
+  if (TIME_LIMIT && Date.now() - started > TIME_LIMIT * 1000) throw new Error("Time limit reached");
+  if (n.op === "lit") return n.v;
+  if (n.op === "var" && scope.has(n.name)) return scope.get(n.name);
   const v = (x) => value(x, scope);
   const all = async (xs) => { const out = []; for (const x of xs) out.push(await v(x)); return out; };
   switch (n.op) {
@@ -346,14 +304,30 @@ async function value(n, scope) {
     }
     case "method": {
       const object = await v(n.a);
+      if (typeof object === "string" || Array.isArray(object)) {
+        const allowed = typeof object === "string" ? TEXT_METHODS : LIST_METHODS;
+        if (!allowed.includes(n.name)) throw new Error("Unknown method: " + n.name + suggest(n.name, allowed));
+        return value({ op: "call", name: n.name, args: [{ op: "lit", v: object }, ...n.args] }, scope);
+      }
       const own = object instanceof Map ? object.get(n.name) : null;
       const method = owners.get(object)?.get(n.name);
       if (!method && !own?.fn) throw new Error("Unknown method: " + n.name);
       return method ? invoke(method, await all(n.args), n.name, new Map([["self", object]])) : callFunc(own, await all(n.args));
     }
+    case "pick": return v((await v(n.a)) ? n.yes : n.no);
+    case "super": {
+      const method = scope.get("super")?.get(n.name);
+      if (!method) throw new Error("No parent method: " + n.name);
+      return invoke(method, await all(n.args), n.name, [["self", scope.get("self")]]);
+    }
+    case "named": return new Named(n.name, await v(n.a));
+    case "safe": {
+      const box = await v(n.a);
+      return box instanceof Map ? box.get(n.name) ?? null : null;
+    }
     case "neg": return -num(await v(n.a));
     case "not": return !(await v(n.a));
-    case "random": return Math.floor(Math.random() * num(await v(n.a))) + 1;
+    case "random": return Math.floor(rand() * num(await v(n.a))) + 1;
     case "list": return all(n.items);
     case "dict": {
       const d = new Map();
@@ -362,11 +336,14 @@ async function value(n, scope) {
     }
     case "index": {
       const box = await v(n.a), i = position(box, await v(n.i));
+      guard(box, i, n.a);
       if (box instanceof Map && !box.has(i)) throw new Error("Unknown key: " + i);
       return box instanceof Map ? box.get(i) : box[i];
     }
     case "bin": {
       const a = await v(n.a);
+      if (n.o === "??") return a ?? v(n.b);
+      if (n.o === "in") return builtins.contains(await v(n.b), a);
       if (n.o === "and") return Boolean(a && (await v(n.b)));
       if (n.o === "or") return Boolean(a || (await v(n.b)));
       const b = await v(n.b);
@@ -378,13 +355,24 @@ async function value(n, scope) {
       if (n.o === "<=") return a <= b;
       if (n.o === ">=") return a >= b;
       num(a); num(b);
+      if (n.o === "//") return num(Math.floor(num(a) / num(b)));
+      if (n.o === "..") return builtins.range(num(a), num(b));
       if (n.o === "**") return num(a ** b);
       return num(n.o === "-" ? a - b : n.o === "*" ? a * b : n.o === "/" ? a / b : a % b);
     }
     case "call": {
       const args = await all(n.args);
       const key = n.name.toLowerCase() === "domain_name" ? "domain_name" : n.name;
-      if (Object.hasOwn(builtins, key)) return builtins[key](...args);
+      if (Object.hasOwn(builtins, key)) {
+        const [low, high] = ARITY[key] || [0, 99];
+        if (args.length < low || args.length > high) throw new Error(`${key} needs ${low === high ? low : `${low} to ${high}`} value(s)`);
+        if (args.some((a) => a instanceof Named)) throw new Error(`${key} does not take named values`);
+        return builtins[key](...args);
+      }
+      if (n.name === "find") {
+        for (const item of args[0]) if (await callFunc(args[1], [item])) return item;
+        return null;
+      }
       if (n.name === "map" || n.name === "filter") {
         const out = [];
         for (const item of args[0]) {
@@ -400,15 +388,62 @@ async function value(n, scope) {
   }
 }
 
+let rand = Math.random;
+function regex(input, pattern, all) {
+  const s = text(input), p = text(pattern);
+  if (s.length > 10000 || p.length > 200) throw new Error("Text or pattern too long for a regular expression");
+  const found = require("vm").runInNewContext(all ? "Array.from(s.matchAll(new RegExp(p, 'g')), (m) => m[0])" : "new RegExp(p).test(s)", { s, p }, { timeout: 100 });
+  return all ? Array.from(found) : found;
+}
+function parseCsv(source, separator = ",") {
+  const rows = [[""]];
+  let quoted = false;
+  const s = text(source).replace(/\r/g, "").replace(/\n$/, "");
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], row = rows[rows.length - 1];
+    if (quoted) {
+      if (c !== '"') row[row.length - 1] += c;
+      else if (s[i + 1] === '"') { row[row.length - 1] += '"'; i++; }
+      else quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === separator) row.push("");
+    else if (c === "\n") rows.push([""]);
+    else row[row.length - 1] += c;
+  }
+  return rows;
+}
 const classes = new Map(), owners = new WeakMap();
-async function invoke(f, args, name, base = []) {
-  const required = f.params.filter((x) => !x.def).length;
-  if (args.length < required || args.length > f.params.length) throw new Error(`Wrong number of values for ${name}`);
+class Scope extends Map {
+  constructor(up) { super(); this.up = up; }
+  has(k) { return super.has(k) || Boolean(this.up?.has(k)); }
+  get(k) { return super.has(k) ? super.get(k) : this.up?.get(k); }
+  set(k, v) { if (!super.has(k) && this.up?.has(k)) this.up.set(k, v); else super.set(k, v); return this; }
+  local(k, v) { super.set(k, v); }
+}
+class Named { constructor(name, v) { this.name = name; this.v = v; } }
+async function invoke(f, values, name, base = []) {
+  const args = [];
+  for (const a of values) {
+    if (!(a instanceof Named)) { args.push(a); continue; }
+    const at = f.params.findIndex((x) => x.name === a.name);
+    if (at < 0 || args[at] !== undefined) throw new Error(`Bad named value: ${a.name}`);
+    args[at] = a.v;
+  }
+  if (args.length > f.params.length || f.params.some((x, i) => args[i] === undefined && !x.def)) throw new Error(`Wrong number of values for ${name}`);
+  f.params.forEach((x, i) => {
+    if (x.type && args[i] !== undefined && builtins.type(args[i]?.fn ? () => 0 : args[i]) !== x.type) throw new Error(`${x.name} must be a ${x.type}`);
+  });
   if (++depth > MAX_DEPTH) throw new Error("Too many nested calls");
   try {
-    const frame = new Map(base);
-    for (const [i, x] of f.params.entries()) frame.set(x.name, i < args.length ? args[i] : await value(x.def, frame));
-    const signal = await run(f.body, frame);
+    const frame = new Scope(base instanceof Map && base !== globals ? base : null);
+    if (Array.isArray(base)) for (const [k, v] of base) frame.local(k, v);
+    if (f.parent) frame.local("super", f.parent);
+    for (const [i, x] of f.params.entries()) frame.local(x.name, args[i] !== undefined ? args[i] : await value(x.def, frame));
+    if (f.untrusted) restricted++;
+    let signal;
+    try { signal = await run(f.body, frame); }
+    catch (err) { (err.trace ||= []).push(name); throw err; }
+    finally { if (f.untrusted) restricted--; }
     return signal?.kind === "return" ? signal.v : "";
   } finally { depth--; }
 }
@@ -425,17 +460,25 @@ function assign(scope, name, v) {
   scope.set(name, v);
 }
 
+function untrust(node) {
+  if (node instanceof Map) node.forEach(untrust);
+  else if (node && typeof node === "object") {
+    if (node.body) node.untrusted = true;
+    Object.values(node).forEach(untrust);
+  }
+}
 async function exec(n, scope) {
   const v = (x) => value(x, scope);
   switch (n.op) {
-    case "show": print(text(await v(n.a))); break;
+    case "show": console.log(text(await v(n.a))); break;
     case "expr": await v(n.a); break;
     case "set": {
       let x = await v(n.a);
-      if (n.o !== "=") x = await value({ op: "bin", o: n.o[0], a: n.target, b: { op: "lit", v: x } }, scope);
+      if (n.o !== "=") x = await value({ op: "bin", o: n.o.slice(0, -1), a: n.target, b: { op: "lit", v: x } }, scope);
       if (n.target.op === "var") assign(scope, n.target.name, x);
       else {
         const box = await v(n.target.a), i = await v(n.target.i);
+        guard(box, i, n.target.a);
         if (box instanceof Map) box.set(String(i), x);
         else if (Array.isArray(box)) box[position(box, i)] = x;
         else throw new Error("Cannot change this value");
@@ -444,15 +487,22 @@ async function exec(n, scope) {
     }
     case "ask": {
       if (inRequest) throw new Error("ask cannot be used inside a page");
-      print(text(await v(n.a)));
+      console.log(text(await v(n.a)));
+      if (BROWSER) document.getElementById("answer").hidden = false;
       const answer = ((await read()) ?? "").trim();
       assign(scope, n.name, /^-?\d+(\.\d+)?$/.test(answer) ? Number(answer) : answer);
       break;
     }
-    case "class": classes.set(n.name, n.methods); break;
+    case "class": {
+      if (n.parent && !classes.has(n.parent)) throw new Error("Unknown class: " + n.parent);
+      const inherited = classes.get(n.parent);
+      const own = [...n.methods].map(([k, f]) => [k, { ...f, parent: inherited }]);
+      classes.set(n.name, new Map([...(inherited || []), ...own]));
+      break;
+    }
     case "switch": {
       const x = await v(n.a);
-      for (const [match, body] of n.cases) if ((await v(match)) === x) return run(body, scope);
+      for (const [values, body] of n.cases) for (const match of values) if ((await v(match)) === x) return run(body, scope);
       return run(n.other, scope);
     }
     case "const":
@@ -460,15 +510,44 @@ async function exec(n, scope) {
       if (!consts.has(scope)) consts.set(scope, new Set());
       consts.get(scope).add(n.name);
       break;
-    case "throw": throw new Error(text(await v(n.a)));
+    case "unpack": {
+      const items = await v(n.a);
+      if (!Array.isArray(items) || items.length !== n.names.length) throw new Error(`Expected ${n.names.length} values`);
+      n.names.forEach((name, i) => assign(scope, name, items[i]));
+      break;
+    }
+    case "pluck": {
+      const box = await v(n.a);
+      if (!(box instanceof Map)) throw new Error("Expected a dictionary");
+      for (const name of n.names) assign(scope, name, box.get(name) ?? null);
+      break;
+    }
+    case "enum":
+      assign(scope, n.name, new Map(n.items.map((x) => [x, x])));
+      if (!consts.has(scope)) consts.set(scope, new Set());
+      consts.get(scope).add(n.name);
+      break;
+    case "throw": { const thrown = await v(n.a); throw Object.assign(new Error(text(thrown?.get?.("message") ?? thrown)), { thrown }); }
     case "if": return run((await v(n.a)) ? n.body : n.other, scope);
     case "repeat": case "while": case "for": {
-      const items = n.op === "for" ? await v(n.a) : null;
-      const times = n.op === "repeat" ? num(await v(n.a)) : items ? items.length : Infinity;
+      // "for each i in 1..n" counts without building a list
+      let items = null, first = null, times = Infinity;
+      if (n.op === "for" && n.a.op === "bin" && n.a.o === ".." && !n.second) {
+        first = num(await v(n.a.a));
+        times = Math.max(0, Math.floor(num(await v(n.a.b)) - first) + 1);
+      } else if (n.op === "for") {
+        const source = await v(n.a);
+        items = source instanceof Map ? (n.second ? [...source] : [...source.keys()])
+          : n.second ? [...source].map((x, i) => [i, x]) : source;
+        times = items.length;
+      } else if (n.op === "repeat") times = num(await v(n.a));
+      if (n.op === "for" && !times && n.other) return run(n.other, scope);
       for (let i = 0; i < times; i++) {
         if (++steps > MAX_STEPS) throw new Error("Program too long (infinite loop?)");
         if (n.op === "while" && !(await v(n.a))) break;
-        if (items) assign(scope, n.name, items[i]);
+        if (first !== null) assign(scope, n.name, first + i);
+        else if (items && n.second) { assign(scope, n.name, items[i][0]); assign(scope, n.second, items[i][1]); }
+        else if (items) assign(scope, n.name, items[i]);
         const signal = await run(n.body, scope);
         if (signal === BREAK) break;
         if (signal && signal !== CONTINUE) return signal;
@@ -479,31 +558,149 @@ async function exec(n, scope) {
     case "return": return { kind: "return", v: n.a ? await v(n.a) : "" };
     case "break": return BREAK;
     case "continue": return CONTINUE;
-    case "try":
-      try { return await run(n.body, scope); }
+    case "try": {
+      let signal;
+      try { signal = await run(n.body, scope); }
       catch (err) {
-        if (steps > MAX_STEPS || stopped) throw err;
-        scope.set(n.name, err.message);
-        return run(n.other, scope);
+        if (steps > MAX_STEPS) throw err;
+        scope.set(n.name, err.thrown ?? err.message);
+        signal = await run(n.other, scope);
+      } finally {
+        if (n.last) signal = (await run(n.last, scope)) ?? signal;
       }
+      return signal;
+    }
     case "wait": {
       const ms = Math.min(num(await v(n.a)), 60) * 1000;
       await new Promise((r) => setTimeout(r, ms));
       break;
     }
-    case "write": files.set(text(await v(n.a)), check(text(await v(n.b)))); break;
-    case "import": case "serve": case "page": case "asset": case "command": case "start_bot": throw new Error('"' + n.op + '" is not available in the browser');
+    case "write": {
+      const target = safePath(await v(n.a), [".txt", ".json"]);
+      fs.writeFileSync(target, check(text(await v(n.b))));
+      break;
+    }
+    case "import": {
+      const target = safePath(await v(n.a), [".eot"]);
+      if (imported.has(target)) break;
+      imported.add(target);
+      const before = new Map(funcs), known = new Set(consts.get(globals));
+      const tree = parse(fs.readFileSync(target, "utf8"));
+      const downloaded = target.startsWith(path.join(ROOT, "eot_modules") + path.sep);
+      if (downloaded) untrust(tree);
+      if (downloaded) restricted++;
+      try { await run(tree, globals); } finally { if (downloaded) restricted--; }
+      if (n.as) {
+        const module = new Map();
+        for (const [k, f] of funcs) if (before.get(k) !== f) module.set(k, { fn: f, closure: module });
+        for (const k of module.keys()) before.has(k) ? funcs.set(k, before.get(k)) : funcs.delete(k);
+        for (const k of consts.get(globals) || []) if (!known.has(k)) module.set(k, globals.get(k));
+        assign(scope, n.as, module);
+      }
+      break;
+    }
+    case "page": { const route = text(await v(n.a)); pages.set(route, await v(n.b)); break; }
+    case "asset": {
+      const route = text(await v(n.a));
+      const file = safePath(await v(n.b), [".png", ".jpg", ".gif", ".webp"]);
+      const ext = path.extname(file).slice(1);
+      assets.set(route, { file, type: "image/" + (ext === "jpg" ? "jpeg" : ext) });
+      break;
+    }
+    case "daily": {
+      if (BROWSER) throw new Error("daily is not available in the browser");
+      const at = text(await v(n.a));
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) throw new Error('daily needs a time like "09:00"');
+      let done = "";
+      setInterval(() => {
+        const now = new Date(), day = now.toDateString();
+        if (done === day || now.toTimeString().slice(0, 5) !== at) return;
+        done = day;
+        guarded(() => run(n.body, globals)).catch((e) => console.log("EOT error: " + e.message));
+      }, 20000);
+      break;
+    }
+    case "welcome": {
+      const channel = text(await v(n.a));
+      if (!/^\d{15,25}$/.test(channel)) throw new Error('welcome needs the channel ID as text');
+      commands.welcome = { channel, message: text(await v(n.b)) };
+      break;
+    }
+    case "every": {
+      if (BROWSER) throw new Error("every is not available in the browser");
+      const seconds = num(await v(n.a));
+      if (seconds < 5 || seconds > 86400) throw new Error("every needs 5 to 86400 seconds");
+      setInterval(() => guarded(() => run(n.body, globals)).catch((e) => console.log("EOT error: " + e.message)), seconds * 1000);
+      break;
+    }
+    case "static": {
+      allow("files");
+      const route = text(await v(n.a)).replace(/\/$/, "");
+      const dir = fs.realpathSync(path.resolve(ROOT, text(await v(n.b))));
+      if (!dir.startsWith(ROOT + path.sep)) throw new Error("Folder outside the project folder");
+      const types = { ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".css": "text/css", ".txt": "text/plain" };
+      for (const name of fs.readdirSync(dir)) {
+        const ext = path.extname(name);
+        if (types[ext]) assets.set(route + "/" + name, { file: safePath(path.join(dir, name), [ext]), type: types[ext] });
+      }
+      break;
+    }
+    case "command": {
+      const name = text(await v(n.a)), description = text(await v(n.b)), fn = await v(n.c);
+      if (!/^[a-z0-9_-]{1,32}$/.test(name) || !fn?.fn) throw new Error("command needs a lowercase name, a description and a func");
+      const params = fn.fn.params;
+      const options = params.filter((p) => p.name !== "user").map((p) => ({ name: p.name, required: !p.def }));
+      commands.set(name, { description, options, admin: Boolean(n.admin), run: (user, given) => guarded(() => {
+        const args = params.map((p) => (p.name === "user" ? user : given[p.name]));
+        while (args.length && args.at(-1) === undefined) args.pop();
+        return callFunc(fn, args.map((a) => a ?? null));
+      }) });
+      break;
+    }
+    case "start_bot": allow("discord"); await require("./src/bot")(commands); break;
+    case "serve": {
+      allow("server");
+      const fallback = text(await v(n.a));
+      if (server) throw new Error("Server already running");
+      server = require("./src/web")({ pages, assets, fallback, json: text, render: (fn, ...args) => guarded(() => callFunc(fn, args.slice(0, fn.fn.params.length))) });
+      break;
+    }
     case "open": {
+      allow("open");
       const url = new URL(text(await v(n.a)));
       if (!["http:", "https:"].includes(url.protocol)) throw new Error("Not a web link");
-      link(url.href);
+      const [cmd, args] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url.href]]
+        : [process.platform === "darwin" ? "open" : "xdg-open", [url.href]];
+      execFile(cmd, args, (err) => err && console.log("Could not open the link"));
       break;
     }
   }
 }
 
+// Pages and bot commands run one at a time, with fresh limits
+function guarded(job) {
+  const result = chain.then(async () => {
+    steps = 0; started = Date.now(); inRequest = true;
+    try { return await job(); } finally { inRequest = false; }
+  });
+  chain = result.catch(() => {});
+  return result;
+}
+
+let lines = [];
+async function pause(n, scope) {
+  console.log(`[line ${n.line}] ${(lines[n.line - 1] || "").trim()}   (Enter = next, v = variables, q = quit)`);
+  for (;;) {
+    const answer = ((await read()) ?? "q").trim();
+    if (answer === "q") process.exit(0);
+    if (answer !== "v") return;
+    for (const [k, x] of scope) console.log(`  ${k} = ${text(x)}`);
+  }
+}
 async function run(body, scope) {
   for (const n of body) {
+    if (DEBUG) await pause(n, scope);
+    if (COVER) covered.add(n.line);
     try {
       const signal = await exec(n, scope);
       if (signal) return signal;
@@ -514,16 +711,379 @@ async function run(body, scope) {
   }
 }
 
+// Never print the value of a secret
+function hide(message) {
+  for (const [key, v] of Object.entries(process.env))
+    if (/^(EOT_SECRET|EOT_KEY|EOT_TOKEN|EOT_PASSWORD|DISCORD_)/.test(key) && v.length > 3) message = message.replaceAll(v, "***");
+  return message;
+}
+async function safeRun(source) {
+  steps = 0;
+  started = Date.now();
+  lines = source.split("\n");
+  try { await run(parse(source), globals); }
+  catch (err) {
+    const red = (t) => (process.stdout.isTTY ? `\x1b[31m${t}\x1b[0m` : t);
+    console.log(red("EOT error: " + hide(err.message)));
+    for (const name of err.trace || []) console.log("  in function " + name);
+    if (process.env.EOT_ERROR_LOG) {
+      const log = path.join(ROOT, "eot-errors.log");
+      const full = fs.existsSync(log) && fs.statSync(log).size > 1e6;
+      if (!full) fs.appendFileSync(log, `${new Date().toISOString()} ${hide(err.message)}\n`);
+    }
+    const at = err.message.match(/^Line (\d+)/);
+    if (process.env.EOT_TEST) process.exitCode = 1;
+    if (at) console.log("  > " + (source.split("\n")[at[1] - 1] || "").trim());
+  }
+}
 
-$("answer").onkeydown = (e) => { if (e.key === "Enter") { const v = e.target.value; $("out").append("> " + v + "\n"); reply(v); } };
-$("stop").onclick = () => { stopped = true; reply(""); };
+async function main() {
+  process.on("SIGTERM", () => { if (server) server.close(); process.exit(0); });
+  if (arg !== "console") {
+    if (fs.existsSync(file)) await safeRun(fs.readFileSync(file, "utf8"));
+    else console.log("File not found: " + path.basename(file));
+  }
+  if (COVER) {
+    const all = require("./src/tools").statements(parse(fs.readFileSync(file, "utf8")));
+    const missed = [...all].filter((l) => !covered.has(l));
+    console.log(`Coverage: ${all.size - missed.length}/${all.size} lines` + (missed.length ? ", never run: " + missed.join(", ") : ""));
+    process.exit(0);
+  }
+  if (process.env.EOT_TEST) process.exit(process.exitCode || 0);
+  console.log("EOT ready. Type a command:");
+  let block = [], input;
+  while ((input = await read()) !== null) {
+    if (input.trim() === "clear" && !block.length) { console.clear(); continue; }
+    block.push(input);
+    let open = 0;
+    try { for (const k of lex(block.join("\n"))) if (k.type === "sym") open += k.v === "{" ? 1 : k.v === "}" ? -1 : 0; } catch {}
+    if (open > 0) continue;
+    let code = block.join("\n");
+    try { parse(code); }
+    catch { try { parse(`show (${code})`); code = `show (${code})`; } catch {} }
+    await safeRun(code);
+    block = [];
+  }
+}
+
+if (BROWSER) globalThis.EOT = {
+  run(source) { globals.clear(); funcs.clear(); classes.clear(); depth = 0; return safeRun(source); },
+};
+else main();
+
+},
+"./src/lang": function (module, exports, require, process, console) {
+// ---------- Lexer ----------
+function lex(src) {
+  const re = /([ \t\r]+|#[^\n]*|\/\*[\s\S]*?\*\/)|(\n)|("(?:\\.|[^"\\\n])*"|`[^`]*`)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|(\*\*=|=>|\?\?|\?\.|\/\/|\.\.|==|!=|<=|>=|\*\*|\+=|-=|\*=|\/=|[-+*/%<>=()[\]{},:.?])/y;
+  const out = [];
+  let line = 1, lineStart = 0;
+  while (re.lastIndex < src.length) {
+    const m = re.exec(src);
+    if (!m) throw new Error(`Line ${line}, column ${re.lastIndex - lineStart + 1 || 1}: unreadable character`);
+    if (m[1]) continue;
+    const type = m[2] ? "nl" : m[3] ? (m[3][0] === "`" ? "tpl" : "str") : m[4] ? "num" : m[5] ? "name" : "sym";
+    const v = m[3] ? m[3].slice(1, -1).replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c))
+      : m[4] ? Number(m[4]) : m[0];
+    out.push({ type, v, line, col: m.index - lineStart + 1 });
+    if (m[0].includes("\n")) lineStart = m.index + m[0].lastIndexOf("\n") + 1;
+    line += m[0].split("\n").length - 1;
+  }
+  out.push({ type: "end", v: "end of file", line });
+  return out;
+}
+
+// ---------- Suggestions ----------
+const WORDS = ["show", "ask", "open", "wait", "serve", "page", "import", "write", "return", "break", "continue", "repeat", "while", "for", "if", "try", "func", "const", "throw", "asset", "command", "start_bot"];
+function distance(a, b) {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+function suggest(word, list) {
+  const best = list.map((w) => [distance(word, w), w]).sort((a, b) => a[0] - b[0])[0];
+  return best && best[0] <= 2 && word.length > 2 ? `. Did you mean "${best[1]}"?` : "";
+}
+
+// ---------- Parser (builds the tree) ----------
+const LEVEL = { "??": 1, in: 4, or: 1, and: 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6, "//": 6, "**": 7, "..": 4.5 };
+
+function parse(src) {
+  const t = lex(src);
+  let p = 0;
+  const is = (v) => t[p].type !== "str" && t[p].v === v;
+  const fail = (msg) => { throw new Error(`Line ${t[p].line}, column ${t[p].col ?? 1}: ${msg}`); };
+  const eat = (v) => is(v) && ++p;
+  const need = (v) => eat(v) || fail(`expected "${v}"`);
+  const skip = () => { while (eat("\n")); };
+  const name = () => (t[p].type === "name" ? t[p++].v : fail("expected a name"));
+
+  function list(close, item) {
+    const items = [];
+    skip();
+    while (!eat(close)) {
+      items.push(item());
+      skip();
+      if (!eat(",")) { need(close); break; }
+      skip();
+    }
+    return items;
+  }
+  const argument = () => {
+    if (t[p].type === "name" && t[p + 1].v === ":" && t[p + 1].type === "sym") { const n = t[p].v; p += 2; return { op: "named", name: n, a: expr() }; }
+    return expr();
+  };
+  function atom() {
+    const k = t[p];
+    if (k.type === "tpl") {
+      p++;
+      const parts = k.v.split(/\{([^{}\n]+)\}/).map((x, i) => (i % 2 ? parse("show " + x)[0].a : { op: "lit", v: x }));
+      return { op: "template", parts };
+    }
+    if (eat("super")) { need("."); const n = name(); need("("); return { op: "super", name: n, args: list(")", expr) }; }
+    if (eat("func")) return { op: "lambda", ...signature() };
+    if (eat("new")) { const n = name(); need("("); return { op: "new", name: n, args: list(")", expr) }; }
+    if (k.type === "num" || k.type === "str") { p++; return { op: "lit", v: k.v }; }
+    if (eat("true")) return { op: "lit", v: true };
+    if (eat("null")) return { op: "lit", v: null };
+    if (eat("false")) return { op: "lit", v: false };
+    if (eat("-")) return { op: "neg", a: postfix() };
+    if (eat("not")) return { op: "not", a: expr(3) };
+    if (eat("random")) return { op: "random", a: postfix() };
+    if (eat("(")) { skip(); const e = expr(); skip(); need(")"); return e; }
+    if (eat("[")) return { op: "list", items: list("]", expr) };
+    if (eat("{")) return { op: "dict", items: list("}", () => { const key = expr(); need(":"); return [key, expr()]; }) };
+    const id = name();
+    if (eat("=>")) return { op: "lambda", params: [{ name: id, type: null, def: null }], body: [{ op: "return", line: k.line, a: expr() }] };
+    if (eat("(")) return { op: "call", name: id, args: list(")", argument), line: k.line };
+    return { op: "var", name: id };
+  }
+  function postfix() {
+    let e = atom();
+    for (;;) {
+      if (eat("[")) { e = { op: "index", a: e, i: expr() }; need("]"); }
+      else if (eat("?.")) e = { op: "safe", a: e, name: name() };
+      else if (eat(".")) {
+        const n = name();
+        e = eat("(") ? { op: "method", a: e, name: n, args: list(")", expr) } : { op: "index", a: e, i: { op: "lit", v: n } };
+      } else break;
+    }
+    return e;
+  }
+  function expr(min = 1) {
+    let a = postfix();
+    while (t[p].type !== "str" && Object.hasOwn(LEVEL, t[p].v) && LEVEL[t[p].v] >= min) {
+      const o = t[p++].v;
+      a = { op: "bin", o, a, b: expr(o === ".." ? 5 : LEVEL[o] + (o === "**" ? 0 : 1)) };
+    }
+    if (min === 1 && eat("?")) {
+      const yes = expr();
+      need(":");
+      return { op: "pick", a, yes, no: expr() };
+    }
+    return a;
+  }
+  function block() {
+    need("{");
+    const body = [];
+    skip();
+    while (!eat("}")) {
+      if (t[p].type === "end") fail('missing "}"');
+      body.push(statement());
+      skip();
+    }
+    return body;
+  }
+  function signature() {
+    need("(");
+    const params = list(")", () => ({ name: name(), type: eat(":") ? name() : null, def: eat("=") ? expr() : null }));
+    return { params, body: block() };
+  }
+  function statement() {
+    const line = t[p].line;
+    const s = (op, rest) => ({ op, line, ...rest });
+    if (eat("throw")) return s("throw", { a: expr() });
+    if (eat("const")) { const n = name(); need("="); return s("const", { name: n, a: expr() }); }
+    if (eat("every")) return s("every", { a: expr(), body: block() });
+    if (eat("static")) return s("static", { a: expr(), b: expr() });
+    if (eat("{")) {
+      const names = list("}", name);
+      need("=");
+      return s("pluck", { names, a: expr() });
+    }
+    if (eat("enum")) { const n = name(); need("{"); return s("enum", { name: n, items: list("}", name) }); }
+    if (eat("daily")) return s("daily", { a: expr(), body: block() });
+    if (eat("welcome")) return s("welcome", { a: expr(), b: expr() });
+    if (eat("admin_command")) return s("command", { a: expr(), b: expr(), c: expr(), admin: true });
+    if (eat("show")) return s("show", { a: expr() });
+    if (eat("open")) return s("open", { a: expr() });
+    if (eat("wait")) return s("wait", { a: expr() });
+    if (eat("serve")) return s("serve", { a: expr() });
+    if (eat("import")) { const a = expr(); return s("import", { a, as: eat("as") ? name() : null }); }
+    if (eat("page")) return s("page", { a: expr(), b: expr() });
+    if (eat("asset")) return s("asset", { a: expr(), b: expr() });
+    if (eat("command")) return s("command", { a: expr(), b: expr(), c: expr() });
+    if (eat("start_bot")) return s("start_bot");
+    if (eat("write")) return s("write", { a: expr(), b: expr() });
+    if (eat("ask")) return s("ask", { name: name(), a: expr() });
+    if (eat("return")) {
+      if (is("\n") || is("}")) return s("return", { a: null });
+      const items = [expr()];
+      while (eat(",")) items.push(expr());
+      return s("return", { a: items.length > 1 ? { op: "list", items } : items[0] });
+    }
+    if (eat("break")) return s("break");
+    if (eat("continue")) return s("continue");
+    if (eat("repeat")) return s("repeat", { a: expr(), body: block() });
+    if (eat("while")) return s("while", { a: expr(), body: block() });
+    if (eat("for")) { eat("each"); const n = name(); const second = eat(",") ? name() : null; need("in"); const a = expr(); const body = block(); return s("for", { name: n, second, a, body, other: eat("else") ? block() : null }); }
+    if (eat("if")) {
+      const node = s("if", { a: expr(), body: block(), other: [] });
+      if (eat("else")) node.other = is("if") ? [statement()] : block();
+      return node;
+    }
+    if (eat("try")) { const body = block(); need("catch"); const n = name(); const other = block(); return s("try", { body, name: n, other, last: eat("finally") ? block() : null }); }
+    if (eat("func")) { const n = name(); return s("func", { name: n, ...signature() }); }
+    if (eat("class")) {
+      const n = name();
+      const parent = eat("extends") ? name() : null;
+      const body = block();
+      if (body.some((x) => x.op !== "func")) fail("a class can only contain functions");
+      return s("class", { name: n, parent, methods: new Map(body.map((x) => [x.name, x])) });
+    }
+    if (eat("switch")) {
+      const node = s("switch", { a: expr(), cases: [], other: [] });
+      need("{"); skip();
+      while (!eat("}")) {
+        if (eat("default")) node.other = block();
+        else { if (!eat("case")) fail('expected "case"'); const values = [expr()]; while (eat(",")) values.push(expr()); node.cases.push([values, block()]); }
+        skip();
+      }
+      return node;
+    }
+    const target = expr();
+    if (eat(",")) {
+      const names = [target.name, name()];
+      while (eat(",")) names.push(name());
+      if (target.op !== "var") fail("cannot assign to this");
+      need("=");
+      return s("unpack", { names, a: expr() });
+    }
+    for (const o of ["=", "+=", "-=", "*=", "/=", "**="]) {
+      if (eat(o)) {
+        if (target.op !== "var" && target.op !== "index") fail("cannot assign to this");
+        return s("set", { o, target, a: expr() });
+      }
+    }
+    if (!["call", "method", "super"].includes(target.op)) fail("unknown command" + (target.op === "var" ? suggest(target.name, WORDS) : ""));
+    return s("expr", { a: target });
+  }
+
+  const program = [];
+  skip();
+  const errors = [];
+  while (t[p].type !== "end") {
+    const start = p;
+    try {
+      program.push(statement());
+      if (!is("\n") && t[p].type !== "end") fail("one command per line");
+    } catch (err) {
+      errors.push(err.message);
+      if (errors.length === 5) break;
+      // Skip to the end of the broken command, including its { } block
+      let open = 0;
+      for (p = start; t[p].type !== "end"; p++) {
+        if (t[p].type === "sym") open += t[p].v === "{" ? 1 : t[p].v === "}" ? -1 : 0;
+        if (t[p].type === "nl" && open <= 0) break;
+      }
+    }
+    skip();
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+  return program;
+}
+
+module.exports = { lex, parse, suggest };
+
+},
+"./src/config": function (module, exports, require, process, console) {
+// All the safety limits in one place
+module.exports = { MAX_STEPS: 1e6, MAX_DEPTH: 200, MAX_SIZE: 1e5, MAX_TRIES: 5, LOCK_MINUTES: 15 };
+
+}
+};
+
+const $ = (id) => document.getElementById(id);
+let input = null, count = 0;
+(() => {
+  const files = new Map(), cache = {};
+  const no = () => { throw new Error("Not available in the browser"); };
+  const fs = {
+    realpathSync: (f) => f, existsSync: (f) => files.has(f), statSync: (f) => ({ size: files.get(f).length }),
+    readFileSync: (f) => files.has(f) ? files.get(f) : no(), writeFileSync: (f, t) => files.set(f, String(t)),
+    renameSync: (a, b) => { files.set(b, files.get(a)); files.delete(a); },
+  };
+  const join = (...p) => p.join("/").replace(/\/+/g, "/");
+  const fake = {
+    fs,
+    path: { sep: "/", join, resolve: (...p) => p.length > 1 ? join(p[0], p[1]) : join("/app", p[0]), dirname: (f) => f.slice(0, f.lastIndexOf("/")) || "/", basename: (f) => f.split("/").pop(), extname: (f) => (/\.[^./]*$/.exec(f) || [""])[0] },
+    readline: { createInterface: () => ({ on(type, handler) {
+      if (type === "line") input = handler;
+    } }) },
+    http: {}, child_process: { execFile: no }, vm: { runInNewContext: no },
+    "./src/auth": {}, "./src/net": { safeFetch: async () => no() },
+  };
+  const output = { log: (text) => {
+    if (++count > 500) { globalThis.EOT_STOP = true; return; }
+    $("out").append(String(text) + "\n");
+  } };
+  const process = { argv: ["node", "eot.js"], env: { EOT_BROWSER: "1" }, stdout: {}, on() {} };
+  const load = (name) => {
+    if (name in fake) return fake[name];
+    if (!MODULES[name]) return no();
+    if (!cache[name]) { const module = { exports: {} }; cache[name] = module; MODULES[name](module, module.exports, load, process, output); }
+    return cache[name].exports;
+  };
+  load("eot");
+})();
+const KEYWORDS = /^(show|ask|open|write|return|break|continue|repeat|while|for|each|in|if|else|try|catch|finally|func|class|extends|new|switch|case|default|const|enum|throw|super|and|or|not|random|true|false|null)$/;
+function paint() {
+  const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  $("hl").innerHTML = $("code").value.split(/(#[^\n]*|"(?:\\.|[^"\\\n])*"|`[^`]*`|\b\w+\b)/).map((part, i) => {
+    const kind = i % 2 === 0 ? "" : part[0] === "#" ? "c" : /^["`]/.test(part) ? "s" : /^\d/.test(part) ? "n" : KEYWORDS.test(part) ? "k" : "";
+    return kind ? `<span class="${kind}">${escapeHtml(part)}</span>` : escapeHtml(part);
+  }).join("") + "\n";
+  $("hl").scrollTop = $("code").scrollTop;
+}
+$("code").addEventListener("input", paint);
+$("code").addEventListener("scroll", paint);
+paint();
+const $out = $("out");
+$("answer").onkeydown = (e) => {
+  if (e.key !== "Enter" || !input) return;
+  const v = e.target.value;
+  e.target.value = ""; e.target.hidden = true;
+  $out.append("> " + v + "\n");
+  input(v);
+};
+// The shared code is kept after "#", so it is never sent to the server
+const saved = location.hash.match(/^#code=(.+)$/);
+if (saved) { try { $("code").value = decodeURIComponent(saved[1]); paint(); } catch {} }
+$("share").onclick = () => {
+  location.hash = "code=" + encodeURIComponent($("code").value);
+  $out.textContent = "Copy this link:\n" + location.href;
+};
+let busy = false;
+$("stop").onclick = () => { globalThis.EOT_STOP = true; $("answer").hidden = true; if (input) input(""); };
 $("run").onclick = async () => {
   if (busy) return;
-  busy = true; stopped = false; steps = 0; lines = 0; depth = 0;
-  globals.clear(); funcs.clear(); classes.clear();
-  $("out").textContent = "";
-  try { await run(parse($("code").value), globals); }
-  catch (err) { $("out").append("EOT error: " + err.message); }
+  busy = true; globalThis.EOT_STOP = false; count = 0; $out.textContent = "";
+  await EOT.run($("code").value);
   busy = false;
 };
 </script>

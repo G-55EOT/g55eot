@@ -1,0 +1,3 @@
+nums = range(1, 5)
+show map(nums, func(n) { return n * 2 })
+show filter(nums, func(n) { return n > 2 })

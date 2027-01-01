@@ -1,0 +1,41 @@
+{
+  "name": "g55eot-syntax",
+  "displayName": "EOT",
+  "version": "0.1.0",
+  "publisher": "g55eot",
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "eot",
+        "extensions": [
+          ".eot"
+        ],
+        "configuration": "./language.json",
+        "icon": {
+          "light": "./icon.svg",
+          "dark": "./icon.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "eot",
+        "scopeName": "source.eot",
+        "path": "./eot.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "eot",
+        "path": "./snippets.json"
+      }
+    ]
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:eot"
+  ]
+}

@@ -1,0 +1,7 @@
+questions = [["What is 6 * 7?", "42"], ["Which command prints text in EOT?", "show"], ["What is 7 // 2?", "3"]]
+score = 0
+for each q in questions {
+  ask answer q[0]
+  if lower(`{answer}`) == q[1] { score += 1 }
+}
+show `Score: {score}/{len(questions)}`

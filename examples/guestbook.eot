@@ -1,0 +1,17 @@
+func view(req) {
+  list = load("messages", [])
+  if req["method"] == "POST" {
+    message = get(req["form"], "message", "").trim()
+    if message != "" {
+      list.push(slice(message, 0, 200))
+      if len(list) > 50 { list.remove(0) }
+      save("messages", list)
+    }
+  }
+  html = "<h1>Guestbook</h1><form method='post'><input name='message' maxlength='200' required><button>Send</button></form>"
+  for each m in list { html += "<p>" + escape(m) + "</p>" }
+  return html
+}
+page "/" func(req) { return view(req) }
+page "404" "<h1>Not found</h1>"
+serve "Not found"

@@ -1,0 +1,19 @@
+hp = 30
+gold = 0
+show "You enter the cave."
+for each room in 1..5 {
+  enemy = pick(["bat", "goblin", "slime"])
+  ask choice `Room {room}: a {enemy}! Type fight or run`
+  if lower(`{choice}`) == "fight" {
+    damage = between(2, 10)
+    hp -= damage
+    loot = between(5, 20)
+    gold += loot
+    show `You win: -{damage} HP, +{loot} gold`
+  } else {
+    hp -= 3
+    show "You escape but lose 3 HP"
+  }
+  if hp <= 0 { break }
+}
+show hp > 0 ? `You survived with {gold} gold` : "Game over"

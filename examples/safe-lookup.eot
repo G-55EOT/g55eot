@@ -1,0 +1,2 @@
+user = {"name": "Mark"}
+show get(user, "age", "unknown")

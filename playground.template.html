@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>EOT Playground</title>
+<meta name="claude:search" content="An online playground for the EOT programming language. Write EOT code, press Run and read the output. Dark and light code editor.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5fa;--fg:#1c1830;--box:#fff;--line:#d5d0e6;--accent:#6c3fc5;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0d0b1a;--fg:#ebe8f7;--box:#171430;--line:#322c52;--accent:#8a5ce0}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0d0b1a;--fg:#ebe8f7;--box:#171430;--line:#322c52;--accent:#8a5ce0}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;max-width:760px;margin-inline:auto}
+textarea,pre,input{box-sizing:border-box;width:100%;background:var(--box);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px ui-monospace,monospace}
+pre{min-height:160px;white-space:pre-wrap;overflow-wrap:anywhere}
+button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 20px;margin:8px 8px 8px 0;font:inherit}
+a{color:var(--accent)}
+.ed{position:relative}.ed textarea,.ed #hl{margin:0;font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:break-word;tab-size:2}
+.ed #hl{position:absolute;inset:0;overflow:hidden;pointer-events:none}.ed textarea{position:relative;display:block;background:transparent;color:transparent;caret-color:var(--fg);resize:none}
+.k{color:var(--accent);font-weight:bold}.s{color:#2e9e4f}.n{color:#c96a12}.c{color:#888}
+</style>
+<h1>EOT Playground</h1>
+<div class="ed"><pre id="hl" aria-hidden="true"></pre><textarea id="code" rows="14" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="EOT code">ask name "What is your name?"
+show "Hello " + name
+
+func double(n) {
+  return n * 2
+}
+
+for each x in [1, 2, 3] {
+  show double(x)
+}
+</textarea></div>
+<button id="run">Run</button><button id="stop">Stop</button><button id="share">Share</button>
+<pre id="out" aria-live="polite"></pre>
+<input id="answer" placeholder="Answer here, then press Enter" hidden>
+<script>
+/*BUNDLE*/
+const KEYWORDS = /^(show|ask|open|write|return|break|continue|repeat|while|for|each|in|if|else|try|catch|finally|func|class|extends|new|switch|case|default|const|enum|throw|super|and|or|not|random|true|false|null)$/;
+function paint() {
+  const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  $("hl").innerHTML = $("code").value.split(/(#[^\n]*|"(?:\\.|[^"\\\n])*"|`[^`]*`|\b\w+\b)/).map((part, i) => {
+    const kind = i % 2 === 0 ? "" : part[0] === "#" ? "c" : /^["`]/.test(part) ? "s" : /^\d/.test(part) ? "n" : KEYWORDS.test(part) ? "k" : "";
+    return kind ? `<span class="${kind}">${escapeHtml(part)}</span>` : escapeHtml(part);
+  }).join("") + "\n";
+  $("hl").scrollTop = $("code").scrollTop;
+}
+$("code").addEventListener("input", paint);
+$("code").addEventListener("scroll", paint);
+paint();
+const $out = $("out");
+$("answer").onkeydown = (e) => {
+  if (e.key !== "Enter" || !input) return;
+  const v = e.target.value;
+  e.target.value = ""; e.target.hidden = true;
+  $out.append("> " + v + "\n");
+  input(v);
+};
+// The shared code is kept after "#", so it is never sent to the server
+const saved = location.hash.match(/^#code=(.+)$/);
+if (saved) { try { $("code").value = decodeURIComponent(saved[1]); paint(); } catch {} }
+$("share").onclick = () => {
+  location.hash = "code=" + encodeURIComponent($("code").value);
+  $out.textContent = "Copy this link:\n" + location.href;
+};
+let busy = false;
+$("stop").onclick = () => { globalThis.EOT_STOP = true; $("answer").hidden = true; if (input) input(""); };
+$("run").onclick = async () => {
+  if (busy) return;
+  busy = true; globalThis.EOT_STOP = false; count = 0; $out.textContent = "";
+  await EOT.run($("code").value);
+  busy = false;
+};
+</script>
