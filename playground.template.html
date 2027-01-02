@@ -29,12 +29,12 @@ for each x in [1, 2, 3] {
   show double(x)
 }
 </textarea></div></div>
-<button id="run">Run</button><button id="stop">Stop</button><button id="share">Share</button><button id="fmt">Format</button><button id="dl">Download</button><select id="ex" aria-label="Examples"><option value="">Examples</option></select>
+<button id="run">Run</button><button id="stop">Stop</button><button id="share">Share</button><button id="fmt">Format</button><button id="dl">Download</button><button id="clear">Clear output</button><button id="theme">Light / dark</button><select id="ex" aria-label="Examples"><option value="">Examples</option></select>
 <pre id="out" aria-live="polite"></pre>
 <input id="answer" placeholder="Answer here, then press Enter" hidden>
 <script>
 /*BUNDLE*/
-const KEYWORDS = /^(show|ask|open|write|return|break|continue|repeat|while|for|each|in|if|else|try|catch|finally|func|class|extends|new|switch|case|default|const|enum|throw|super|and|or|not|random|true|false|null)$/;
+const KEYWORDS = /^(show|ask|open|write|return|break|continue|repeat|while|for|each|in|if|else|try|catch|finally|func|class|extends|new|switch|case|default|const|enum|throw|super|unless|loop|and|or|not|random|true|false|null)$/;
 function paint() {
   const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   $("hl").innerHTML = $("code").value.split(/(#[^\n]*|"(?:\\.|[^"\\\n])*"|`[^`]*`|\b\w+\b)/).map((part, i) => {
@@ -47,6 +47,13 @@ $("code").addEventListener("input", paint);
 $("code").addEventListener("scroll", paint);
 paint();
 const $out = $("out");
+$("clear").onclick = () => { $out.textContent = ""; };
+const theme = (name) => { document.documentElement.dataset.theme = name; try { localStorage.setItem("eot-theme", name); } catch {} };
+try { const chosen = localStorage.getItem("eot-theme"); if (chosen === "light" || chosen === "dark") theme(chosen); } catch {}
+$("theme").onclick = () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  theme(dark ? "light" : "dark");
+};
 $("answer").onkeydown = (e) => {
   if (e.key !== "Enter" || !input) return;
   const v = e.target.value;

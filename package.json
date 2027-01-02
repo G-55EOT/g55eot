@@ -1,11 +1,32 @@
 {
   "name": "g55eot",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "description": "EOT, a small programming language made for fun",
   "license": "SEE LICENSE IN LICENSE",
   "main": "eot.js",
-  "bin": { "g55eot": "eot.js" },
-  "scripts": { "test": "node tests/tests.js && node tests/security.js", "build": "node build-playground.js" },
-  "engines": { "node": ">=18" },
-  "optionalDependencies": { "discord.js": "^14.0.0" }
+  "bin": {
+    "g55eot": "eot.js"
+  },
+  "scripts": {
+    "test": "node tests/tests.js && node tests/security.js && node tests/extra.js && node tests/v014.js",
+    "build": "node build-playground.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "discord.js": "^14.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/G-55EOT/g55eot.git"
+  },
+  "files": [
+    "eot.js",
+    "src/",
+    "examples/",
+    "games/",
+    "README.md",
+    "LICENSE"
+  ]
 }

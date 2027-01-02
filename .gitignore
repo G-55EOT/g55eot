@@ -1,3 +1,5 @@
 eot-data.json
 eot-errors.log
 node_modules/
+.env
+uploads/

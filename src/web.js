@@ -1,5 +1,8 @@
 const fs = require("fs");
 const path = require("path");
+const uploads = require("./uploads");
+const socket = require("./socket");
+const respond = require("./respond");
 const http = require("http");
 
 // ctx: { pages, assets, fallback, render(handler, request) }
@@ -23,8 +26,11 @@ module.exports = function startServer(ctx) {
       const play = path.join(__dirname, "..", "eot-playground.html");
       if (route === "/play" && fs.existsSync(play))
         return send(200, "text/html; charset=utf-8", fs.readFileSync(play), "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'");
+      if (ctx.sockets.has(route))
+        return send(200, "text/html; charset=utf-8", socket.page, "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'");
       if (ctx.assets.has(route)) {
         const asset = ctx.assets.get(route);
+        res.setHeader("Cache-Control", "public, max-age=3600");
         return send(200, asset.type, fs.readFileSync(asset.file));
       }
       let page = ctx.pages.get(route), status = 200;
@@ -47,16 +53,25 @@ module.exports = function startServer(ctx) {
       }
 
       if (page?.fn) {
-        let raw = "";
+        const multipart = (req.headers["content-type"] || "").startsWith("multipart/form-data");
+        const limit = multipart ? 1000000 : 10000;
+        const parts = [];
+        let size = 0;
         for await (const part of req) {
-          raw += part;
-          if (raw.length > 10000) return send(413, "text/plain", "Form too big");
+          size += part.length;
+          if (size > limit) return send(413, "text/plain", "Form too big");
+          parts.push(part);
         }
+        const body = Buffer.concat(parts);
+        const { form, files } = multipart
+          ? await uploads.parse(body, req.headers["content-type"])
+          : { form: new Map(new URLSearchParams(body.toString("utf8"))), files: new Map() };
         const request = new Map([
           ["path", route],
           ["params", params],
           ["query", new Map(url.searchParams)],
-          ["form", new Map(new URLSearchParams(raw))],
+          ["form", form],
+          ["files", files],
           ["method", req.method],
           ["cookie", /(?:^|; )session=([a-f0-9]{64})/.exec(req.headers.cookie || "")?.[1] ?? ""],
         ]);
@@ -77,6 +92,11 @@ module.exports = function startServer(ctx) {
           return res.end();
         }
       }
+      const custom = respond.get(page);
+      if (custom) {
+        for (const [name, value] of custom.headers) res.setHeader(name, value);
+        return send(custom.status, custom.type, custom.body);
+      }
       const layout = ctx.pages.get("layout");
       if (layout?.fn && typeof page === "string" && !route.endsWith(".css")) {
         const request = new Map([["path", route], ["params", params]]);
@@ -89,6 +109,7 @@ module.exports = function startServer(ctx) {
       send(500, "text/plain", "Server error");
     }
   });
+  socket.attach(server, ctx);
   server.on("error", (err) => console.log("EOT error: " + err.message));
   const port = Number(process.env.SERVER_PORT) || 3000;
   server.listen(port, () => console.log("Web server on port " + port));

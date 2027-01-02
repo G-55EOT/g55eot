@@ -28,7 +28,7 @@ exports.format = (file) => {
 exports.doctor = () => {
   const ok = (good, label) => console.log((good ? "OK   " : "MISSING ") + label);
   ok(Number(process.versions.node.split(".")[0]) >= 18, "Node.js " + process.versions.node + " (18 or newer)");
-  for (const f of ["lang.js", "web.js", "bot.js", "auth.js", "add.js", "watch.js", "config.js", "net.js"]) ok(fs.existsSync(path.join(__dirname, f)), f);
+  for (const f of ["lang.js", "web.js", "bot.js", "auth.js", "add.js", "watch.js", "config.js", "net.js", "extra.js", "uploads.js", "socket.js", "respond.js"]) ok(fs.existsSync(path.join(__dirname, f)), f);
   let discord = true;
   try { require.resolve("discord.js"); } catch { discord = false; }
   ok(discord, "discord.js (only needed for the bot)");

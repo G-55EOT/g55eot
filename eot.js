@@ -3,7 +3,14 @@ const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
 
-const VERSION = "0.1.2";
+const VERSION = "0.1.4";
+for (const [flag, variable] of [["--port", "SERVER_PORT"], ["--time-limit", "EOT_TIME_LIMIT"]]) {
+  const at = process.argv.indexOf(flag);
+  if (at < 2) continue;
+  if (!(Number(process.argv[at + 1]) > 0)) { console.log(flag + " needs a number"); process.exit(1); }
+  process.env[variable] = process.argv[at + 1];
+  process.argv.splice(at, 2);
+}
 const arg = process.argv[2];
 if (arg === "update") {
   const link = "https://github.com/G-55EOT/g55eot/archive/refs/heads/main.tar.gz";
@@ -16,8 +23,10 @@ if (arg === "help") { require("./src/tools").help(process.argv[3]); return; }
 if (arg === "doctor") { require("./src/tools").doctor(); return; }
 if (arg === "add") { require("./src/add")(process.argv[3]); return; }
 if (arg === "test" || arg === "format") { require("./src/tools")[arg](process.argv[3]); return; }
+if (arg === "lint") { require("./src/tools").check(process.argv[3]); return; }
+if (["build", "doc", "challenge", "init", "examples", "games"].includes(arg)) { require("./src/extra")[arg](process.argv[3], process.argv[4]); return; }
 if (arg === "watch") { require("./src/watch")(process.argv[3]); return; }
-if (arg === "--help") { console.log("Usage: g55eot [file.eot | console | new <name> | watch <file.eot> | test | format <file.eot> | add <url> | debug <file.eot> | doctor | update | help <tool> | check <file> | coverage <file> | --version | --help] \n\nHello, feel free to join our official discord server to get updated about updates : https://discord.gg/UeyNcx2jTJ"); process.exit(0); }
+if (arg === "--help") { console.log("Usage: g55eot [file.eot | console | new <name> | watch <file.eot> | test | format <file.eot> | add <url> | debug <file.eot> | doctor | update | help <tool> | check <file> | coverage <file> | build <file> | doc <file> | profile <file> | challenge [file] | init web|bot | examples [name] | games [name] | --port <n> | --time-limit <s> | --version | --help]"); process.exit(0); }
 if (arg === "--version") { console.log("EOT " + VERSION); process.exit(0); }
 if (arg === "new") {
   const name = path.basename(process.argv[3] || "main", ".eot") + ".eot";
@@ -25,9 +34,9 @@ if (arg === "new") {
   catch { console.log("Cannot create " + name + " (does it already exist?)"); }
   process.exit(0);
 }
-const DEBUG = arg === "debug", COVER = arg === "coverage";
+const DEBUG = arg === "debug", COVER = arg === "coverage", PROFILE = arg === "profile";
 const covered = new Set();
-const file = path.resolve(DEBUG ? process.argv[3] || "main.eot" : COVER ? process.argv[3] || "main.eot" : arg && arg !== "console" ? arg : fs.existsSync("main.eot") ? "main.eot" : "site.eot");
+const file = path.resolve(DEBUG ? process.argv[3] || "main.eot" : COVER || PROFILE ? process.argv[3] || "main.eot" : arg && arg !== "console" ? arg : fs.existsSync("main.eot") ? "main.eot" : "site.eot");
 const ROOT = fs.realpathSync(path.dirname(file));
 const TIME_LIMIT = Number(process.env.EOT_TIME_LIMIT) || 0;
 const { MAX_STEPS, MAX_DEPTH, MAX_SIZE } = require("./src/config");
@@ -35,6 +44,14 @@ const { safeFetch: fetchSafe } = require("./src/net");
 let restricted = 0;
 const BROWSER = Boolean(process.env.EOT_BROWSER);
 const safeFetch = async (link) => { allow("web"); return fetchSafe(link); };
+
+// A .env file next to the program can only set these names
+const envFile = path.join(ROOT, ".env");
+if (!BROWSER && fs.existsSync(envFile))
+  for (const line of fs.readFileSync(envFile, "utf8").split(/\r?\n/)) {
+    const found = line.match(/^(DISCORD_TOKEN|DISCORD_WEBHOOK|SERVER_PORT|EOT_(?:SECRET|KEY|TOKEN|PASSWORD|PUBLIC)\w*)\s*=\s*(.*)$/);
+    if (found && process.env[found[1]] === undefined) process.env[found[1]] = found[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+  }
 
 // ---------- Input ----------
 const queue = [];
@@ -72,6 +89,7 @@ function store() {
 // ---------- Interpreter ----------
 const globals = new Map(), funcs = new Map(), imported = new Set();
 let started = Date.now(), steps = 0, depth = 0, server = null, inRequest = false, chain = Promise.resolve(), domain = "localhost";
+const sockets = new Map(), profile = new Map();
 const pages = new Map(), assets = new Map(), commands = new Map();
 const BREAK = { kind: "break" }, CONTINUE = { kind: "continue" };
 
@@ -92,7 +110,10 @@ const builtins = {
   lower: (s) => text(s).toLowerCase(),
   split: (s, sep) => text(s).split(text(sep)),
   join: (l, sep) => l.map(text).join(text(sep)),
-  round: (n) => Math.round(num(n)),
+  round: (n, digits = 0) => {
+    if (!Number.isInteger(digits) || digits < 0 || digits > 10) throw new Error("round: 0 to 10 decimals");
+    return Math.round(num(n) * 10 ** digits) / 10 ** digits;
+  },
   sqrt: (n) => num(Math.sqrt(num(n))),
   min: (...n) => Math.min(...n.map(num)),
   max: (...n) => Math.max(...n.map(num)),
@@ -180,6 +201,120 @@ const builtins = {
     while (out.length < size) { source.getRandomValues(byte); if (byte[0] < limit) out += chars[byte[0] % chars.length]; }
     return out;
   },
+  validate: (form, rules) => {
+    if (!(form instanceof Map) || !(rules instanceof Map)) throw new Error("validate needs a form and rules");
+    const errors = [];
+    for (const [field, list] of rules) {
+      const v = String(form.get(field) ?? "").trim();
+      for (const rule of text(list).split("|")) {
+        const [kind, limit] = rule.split(":");
+        const bad = kind === "required" ? !v
+          : !v ? false
+          : kind === "email" ? v.length > 200 || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(v)
+          : kind === "number" ? !Number.isFinite(Number(v))
+          : kind === "min" ? v.length < Number(limit)
+          : kind === "max" ? v.length > Number(limit) : null;
+        if (bad === null) throw new Error("Unknown rule: " + kind);
+        if (bad) { errors.push(`${field}: ${rule}`); break; }
+      }
+    }
+    return errors;
+  },
+  save_upload: (upload, name) => {
+    allow("files");
+    const { dataOf } = require("./src/uploads");
+    const data = dataOf(upload);
+    fs.mkdirSync(path.join(ROOT, "uploads"), { recursive: true });
+    const clean = path.basename(text(name));
+    if (!/^[\w-]{1,60}\.(png|jpg|gif|webp|txt|csv)$/.test(clean)) throw new Error("Bad file name");
+    if (fs.readdirSync(path.join(ROOT, "uploads")).length >= 100) throw new Error("Upload folder is full");
+    fs.writeFileSync(safePath("uploads/" + clean, [path.extname(clean)]), data, { flag: "wx" });
+    return "uploads/" + clean;
+  },
+  abs: (n) => Math.abs(num(n)),
+  floor: (n) => Math.floor(num(n)),
+  ceil: (n) => Math.ceil(num(n)),
+  average: (l) => { if (!l.length) throw new Error("average needs a list with numbers"); return builtins.sum(l) / l.length; },
+  clamp: (n, low, high) => Math.min(Math.max(num(n), num(low)), num(high)),
+  capitalize: (s) => { const t = text(s); return t.charAt(0).toUpperCase() + t.slice(1); },
+  repeat_text: (s, times) => {
+    const t = text(s);
+    if (!Number.isInteger(times) || times < 0 || t.length * times > MAX_SIZE) throw new Error("Value too big");
+    return t.repeat(times);
+  },
+  lines: (s) => text(s).split(/\r?\n/),
+  count: (box, part) => {
+    if (Array.isArray(box)) return box.filter((x) => x === part).length;
+    if (text(part) === "") throw new Error("count needs something to look for");
+    return text(box).split(text(part)).length - 1;
+  },
+  index_of: (box, v) => (Array.isArray(box) ? box.indexOf(v) : text(box).indexOf(text(v))),
+  first: (l) => l[0] ?? null,
+  last: (l) => l.at(-1) ?? null,
+  insert: (l, i, v) => {
+    if (!Array.isArray(l) || !Number.isInteger(i) || i < 0 || i > l.length) throw new Error("Bad index: " + text(i));
+    l.splice(i, 0, v);
+    return check(l);
+  },
+  flatten: (l) => {
+    const out = [];
+    for (const x of l) for (const y of Array.isArray(x) ? x : [x]) { out.push(y); check(out); }
+    return out;
+  },
+  chunk: (l, size) => {
+    if (!Number.isInteger(size) || size < 1) throw new Error("chunk needs a size of 1 or more");
+    return Array.from({ length: Math.ceil(l.length / size) }, (_, i) => l.slice(i * size, (i + 1) * size));
+  },
+  zip: (a, b) => a.slice(0, b.length).map((x, i) => [x, b[i]]),
+  values: (d) => visible(d).map(([, v]) => v),
+  entries: (d) => visible(d).map(([k, v]) => [k, v]),
+  merge: (a, b) => new Map([...visible(a), ...visible(b)]),
+  delete_key: (d, key) => {
+    if (!(d instanceof Map) || owners.has(d)) throw new Error("delete_key needs a dictionary");
+    return d.delete(text(key));
+  },
+  copy: (v) => {
+    const seen = new Map();
+    const clone = (x) => {
+      if (seen.has(x)) return seen.get(x);
+      if (Array.isArray(x)) { const out = []; seen.set(x, out); for (const y of x) out.push(clone(y)); return out; }
+      if (!(x instanceof Map)) return x;
+      const out = new Map();
+      seen.set(x, out);
+      if (owners.has(x)) owners.set(out, owners.get(x));
+      for (const [k, y] of x) out.set(k, clone(y));
+      return out;
+    };
+    return clone(v);
+  },
+  days_between: (a, b) => {
+    const days = Math.round((new Date(text(b)) - new Date(text(a))) / 86400000);
+    if (Number.isNaN(days)) throw new Error("Bad date");
+    return days;
+  },
+  weekday: (date) => {
+    const d = new Date(text(date));
+    if (Number.isNaN(d.getTime())) throw new Error("Bad date");
+    return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d.getUTCDay()];
+  },
+  args: () => (arg && arg.endsWith(".eot") ? process.argv.slice(3) : []),
+  markdown: (source) => {
+    const inline = (s) => s
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+      .replace(/\[([^\]]+)\]\((https:\/\/[^\s)<*`]+)\)/g, '<a href="$2">$1</a>');
+    let out = "", open = false;
+    for (const line of builtins.escape(source).split(/\r?\n/)) {
+      const item = line.match(/^[-*] (.*)/), title = line.match(/^(#{1,3}) (.*)/);
+      if (item) { if (!open) out += "<ul>"; open = true; out += `<li>${inline(item[1])}</li>`; continue; }
+      if (open) { out += "</ul>"; open = false; }
+      if (title) out += `<h${title[1].length}>${inline(title[2])}</h${title[1].length}>`;
+      else if (line.trim()) out += `<p>${inline(line)}</p>`;
+    }
+    return check(out + (open ? "</ul>" : ""));
+  },
+  respond: (body, status, headers) => require("./src/respond").make(text(body), status, headers),
   keys: (d) => [...d.keys()],
   read: (f) => fs.readFileSync(safePath(f, [".txt", ".json", ".csv"]), "utf8"),
   fetch: safeFetch,
@@ -222,10 +357,19 @@ const builtins = {
   },
 };
 
-const TEXT_METHODS = "len upper lower split trim replace contains starts_with ends_with pad matches find_all".split(" ");
-const LIST_METHODS = "len push sort reverse remove contains join slice sum unique shuffle pick map filter find".split(" ");
+// Names added in 0.1.4: a function you wrote with the same name still wins
+const NEWER = new Set("abs floor ceil average clamp capitalize repeat_text lines count index_of first last insert flatten chunk zip count_if reduce any all values entries merge delete_key copy days_between weekday args markdown respond".split(" "));
+const visible = (d) => {
+  if (!(d instanceof Map)) throw new Error("Expected a dictionary");
+  return [...d].filter(([k]) => !owners.has(d) || !k.startsWith("_"));
+};
+
+const TEXT_METHODS = "len upper lower split trim replace contains starts_with ends_with pad matches find_all capitalize lines count index_of repeat_text".split(" ");
+const LIST_METHODS = "len push sort reverse remove contains join slice sum unique shuffle pick map filter find sort_by group_by average count index_of first last insert flatten chunk zip count_if reduce any all".split(" ");
 const ARITY = Object.fromEntries("len:1 upper:1 lower:1 split:2 join:2 round:1 sqrt:1 push:2 keys:1 read:1 fetch:1 escape:1 replace:3 contains:2 trim:1 sort:1 reverse:1 remove:2 number:1 type:1 now:0 between:2 range:2 to_json:1 from_json:1 secret:1 discord:1 matches:2 find_all:2 seed:1 clock:0 await_all:1 sum:1 unique:1 shuffle:1 pick:1 starts_with:2 ends_with:2 add_days:2 env:1 write_csv:2"
   .split(" ").map((x) => { const [name, count] = x.split(":"); return [name, [Number(count), Number(count)]]; }));
+Object.assign(ARITY, Object.fromEntries("abs:1:1 floor:1:1 ceil:1:1 average:1:1 clamp:3:3 capitalize:1:1 repeat_text:2:2 lines:1:1 count:2:2 index_of:2:2 first:1:1 last:1:1 insert:3:3 flatten:1:1 chunk:2:2 zip:2:2 values:1:1 entries:1:1 merge:2:2 delete_key:2:2 copy:1:1 days_between:2:2 weekday:1:1 args:0:0 markdown:1:1 respond:1:3 round:1:2"
+  .split(" ").map((x) => { const [name, low, high] = x.split(":"); return [name, [Number(low), Number(high)]]; })));
 function guard(box, key, from) {
   if (owners.has(box) && String(key).startsWith("_") && from.name !== "self") throw new Error(`${key} is private`);
 }
@@ -259,7 +403,17 @@ async function value(n, scope) {
   if (n.op === "lit") return n.v;
   if (n.op === "var" && scope.has(n.name)) return scope.get(n.name);
   const v = (x) => value(x, scope);
-  const all = async (xs) => { const out = []; for (const x of xs) out.push(await v(x)); return out; };
+  const all = async (xs) => {
+    const out = [];
+    for (const x of xs) {
+      if (x.op !== "spread") { out.push(await v(x)); continue; }
+      const items = await v(x.a);
+      if (!Array.isArray(items)) throw new Error("... needs a list");
+      if (out.length + items.length > MAX_SIZE) throw new Error("Value too big");
+      for (const item of items) out.push(item);
+    }
+    return out;
+  };
   switch (n.op) {
     case "lit": return n.v;
     case "var": {
@@ -315,6 +469,19 @@ async function value(n, scope) {
       if (box instanceof Map && !box.has(i)) throw new Error("Unknown key: " + i);
       return box instanceof Map ? box.get(i) : box[i];
     }
+    case "chain": {
+      let left = await v(n.a);
+      for (const [o, x] of n.items) {
+        const right = await v(x);
+        if (!(o === "<" ? left < right : o === ">" ? left > right : o === "<=" ? left <= right : left >= right)) return false;
+        left = right;
+      }
+      return true;
+    }
+    case "cut": {
+      const box = await v(n.a);
+      return builtins.slice(box, n.from ? await v(n.from) : 0, n.to ? await v(n.to) : undefined);
+    }
     case "bin": {
       const a = await v(n.a);
       if (n.o === "??") return a ?? v(n.b);
@@ -338,11 +505,24 @@ async function value(n, scope) {
     case "call": {
       const args = await all(n.args);
       const key = n.name.toLowerCase() === "domain_name" ? "domain_name" : n.name;
-      if (Object.hasOwn(builtins, key)) {
+      const mine = NEWER.has(key) && (funcs.has(key) || (scope.get(key) ?? globals.get(key))?.fn);
+      if (Object.hasOwn(builtins, key) && !mine) {
         const [low, high] = ARITY[key] || [0, 99];
         if (args.length < low || args.length > high) throw new Error(`${key} needs ${low === high ? low : `${low} to ${high}`} value(s)`);
         if (args.some((a) => a instanceof Named)) throw new Error(`${key} does not take named values`);
         return builtins[key](...args);
+      }
+      if (!mine && ["count_if", "any", "all"].includes(n.name)) {
+        if (!Array.isArray(args[0]) || args.length !== 2) throw new Error(n.name + " needs a list and a function");
+        let found = 0;
+        for (const item of args[0]) if (await callFunc(args[1], [item])) found++;
+        return n.name === "count_if" ? found : n.name === "any" ? found > 0 : found === args[0].length;
+      }
+      if (!mine && n.name === "reduce") {
+        if (!Array.isArray(args[0]) || args.length !== 3) throw new Error("reduce needs a list, a function and a start value");
+        let total = args[2];
+        for (const item of args[0]) total = await callFunc(args[1], [total, item]);
+        return total;
       }
       if (n.name === "find") {
         for (const item of args[0]) if (await callFunc(args[1], [item])) return item;
@@ -356,6 +536,18 @@ async function value(n, scope) {
           else if (result) out.push(item);
         }
         return out;
+      }
+      if (n.name === "sort_by" || n.name === "group_by") {
+        if (!Array.isArray(args[0]) || args.length !== 2) throw new Error(n.name + " needs a list and a function");
+        const pairs = [];
+        for (const item of args[0]) pairs.push([await callFunc(args[1], [item]), item]);
+        if (n.name === "sort_by") return pairs.sort(([a], [b]) => (typeof a === "number" && typeof b === "number" ? a - b : text(a).localeCompare(text(b)))).map((x) => x[1]);
+        const groups = new Map();
+        for (const [key, item] of pairs) {
+          if (!groups.has(text(key))) groups.set(text(key), []);
+          groups.get(text(key)).push(item);
+        }
+        return groups;
       }
       const held = scope.get(n.name) ?? globals.get(n.name);
       return callFunc(held?.fn ? held : n.name, args);
@@ -416,9 +608,17 @@ async function invoke(f, values, name, base = []) {
     for (const [i, x] of f.params.entries()) frame.local(x.name, args[i] !== undefined ? args[i] : await value(x.def, frame));
     if (f.untrusted) restricted++;
     let signal;
+    const begin = PROFILE ? performance.now() : 0;
     try { signal = await run(f.body, frame); }
     catch (err) { (err.trace ||= []).push(name); throw err; }
-    finally { if (f.untrusted) restricted--; }
+    finally {
+      if (f.untrusted) restricted--;
+      if (PROFILE) {
+        const row = profile.get(name) ?? { calls: 0, ms: 0 };
+        row.calls++; row.ms += performance.now() - begin;
+        profile.set(name, row);
+      }
+    }
     return signal?.kind === "return" ? signal.v : "";
   } finally { depth--; }
 }
@@ -595,6 +795,18 @@ async function exec(n, scope) {
       }, 20000);
       break;
     }
+    case "autorole": {
+      const role = text(await v(n.a));
+      if (!/^\d{15,25}$/.test(role)) throw new Error("autorole needs the role ID as text");
+      commands.autorole = role;
+      break;
+    }
+    case "socket": {
+      const route = text(await v(n.a)), fn = await v(n.b);
+      if (!route.startsWith("/") || !fn?.fn) throw new Error("socket needs a path and a func");
+      sockets.set(route, fn);
+      break;
+    }
     case "welcome": {
       const channel = text(await v(n.a));
       if (!/^\d{15,25}$/.test(channel)) throw new Error('welcome needs the channel ID as text');
@@ -637,7 +849,7 @@ async function exec(n, scope) {
       allow("server");
       const fallback = text(await v(n.a));
       if (server) throw new Error("Server already running");
-      server = require("./src/web")({ pages, assets, fallback, json: text, render: (fn, ...args) => guarded(() => callFunc(fn, args.slice(0, fn.fn.params.length))) });
+      server = require("./src/web")({ sockets, pages, assets, fallback, json: text, render: (fn, ...args) => guarded(() => callFunc(fn, args.slice(0, fn.fn.params.length))) });
       break;
     }
     case "open": {
@@ -714,7 +926,11 @@ async function safeRun(source) {
     }
     const at = err.message.match(/^Line (\d+)/);
     if (process.env.EOT_TEST) process.exitCode = 1;
-    if (at) console.log("  > " + (source.split("\n")[at[1] - 1] || "").trim());
+    if (at) {
+      const line = (source.split("\n")[at[1] - 1] || "").replace(/\t/g, " ");
+      const column = Number(err.message.match(/^Line \d+, column (\d+)/)?.[1]) || line.search(/\S/) + 1;
+      console.log("  > " + line + "\n    " + " ".repeat(Math.max(0, column - 1)) + "^");
+    }
   }
 }
 
@@ -729,6 +945,12 @@ async function main() {
     const missed = [...all].filter((l) => !covered.has(l));
     console.log(`Coverage: ${all.size - missed.length}/${all.size} lines` + (missed.length ? ", never run: " + missed.join(", ") : ""));
     process.exit(0);
+  }
+  if (PROFILE) {
+    for (const [name, r] of [...profile].sort((a, b) => b[1].ms - a[1].ms).slice(0, 20))
+      console.log(`${name}: ${r.calls} call(s), ${r.ms.toFixed(1)} ms`);
+    if (!profile.size) console.log("No function was called");
+    process.exit(process.exitCode || 0);
   }
   if (process.env.EOT_TEST) process.exit(process.exitCode || 0);
   console.log("EOT ready. Type a command:");

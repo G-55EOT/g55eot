@@ -1,7 +1,7 @@
 {
   "name": "g55eot-syntax",
   "displayName": "EOT",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "publisher": "g55eot",
   "engines": {
     "vscode": "^1.70.0"
@@ -32,10 +32,36 @@
         "language": "eot",
         "path": "./snippets.json"
       }
-    ]
+    ],
+    "commands": [
+      {
+        "command": "eot.run",
+        "title": "Run EOT file",
+        "icon": "$(play)"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "eot.run",
+          "when": "resourceLangId == eot"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "[eot]": {
+        "editor.formatOnSave": true
+      }
+    }
   },
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:eot"
-  ]
+    "onLanguage:eot",
+    "onCommand:eot.run"
+  ],
+  "description": "EOT language support",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/G-55EOT/g55eot"
+  }
 }

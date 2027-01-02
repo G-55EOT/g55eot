@@ -1,6 +1,6 @@
 // ---------- Lexer ----------
 function lex(src) {
-  const re = /([ \t\r]+|#[^\n]*|\/\*[\s\S]*?\*\/)|(\n)|("(?:\\.|[^"\\\n])*"|`[^`]*`)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|(\*\*=|=>|\?\?|\?\.|\/\/|\.\.|==|!=|<=|>=|\*\*|\+=|-=|\*=|\/=|[-+*/%<>=()[\]{},:.?])/y;
+  const re = /([ \t\r]+|#[^\n]*|\/\*[\s\S]*?\*\/)|(\n)|("(?:\\.|[^"\\\n])*"|`[^`]*`)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|((?:\+\+|--)(?=[ \t\r]*(?:\n|$|\}|#))|\*\*=|=>|\?\?|\?\.|\.\.\.|\/\/|\.\.|==|!=|<=|>=|\*\*|\+=|-=|\*=|\/=|[-+*/%<>=()[\]{},:.?])/y;
   const out = [];
   let line = 1, lineStart = 0;
   while (re.lastIndex < src.length) {
@@ -59,7 +59,9 @@ function parse(src) {
     }
     return items;
   }
+  const item = () => (eat("...") ? { op: "spread", a: expr() } : expr());
   const argument = () => {
+    if (is("...")) return item();
     if (t[p].type === "name" && t[p + 1].v === ":" && t[p + 1].type === "sym") { const n = t[p].v; p += 2; return { op: "named", name: n, a: expr() }; }
     return expr();
   };
@@ -81,7 +83,7 @@ function parse(src) {
     if (eat("not")) return { op: "not", a: expr(3) };
     if (eat("random")) return { op: "random", a: postfix() };
     if (eat("(")) { skip(); const e = expr(); skip(); need(")"); return e; }
-    if (eat("[")) return { op: "list", items: list("]", expr) };
+    if (eat("[")) return { op: "list", items: list("]", item) };
     if (eat("{")) return { op: "dict", items: list("}", () => { const key = expr(); need(":"); return [key, expr()]; }) };
     const id = name();
     if (eat("=>")) return { op: "lambda", params: [{ name: id, type: null, def: null }], body: [{ op: "return", line: k.line, a: expr() }] };
@@ -91,7 +93,12 @@ function parse(src) {
   function postfix() {
     let e = atom();
     for (;;) {
-      if (eat("[")) { e = { op: "index", a: e, i: expr() }; need("]"); }
+      if (eat("[")) {
+        const from = is(":") ? null : expr();
+        if (eat(":")) e = { op: "cut", a: e, from, to: is("]") ? null : expr() };
+        else e = { op: "index", a: e, i: from };
+        need("]");
+      }
       else if (eat("?.")) e = { op: "safe", a: e, name: name() };
       else if (eat(".")) {
         const n = name();
@@ -101,10 +108,15 @@ function parse(src) {
     return e;
   }
   function expr(min = 1) {
-    let a = postfix();
+    let a = postfix(), last = null;
     while (t[p].type !== "str" && Object.hasOwn(LEVEL, t[p].v) && LEVEL[t[p].v] >= min) {
       const o = t[p++].v;
-      a = { op: "bin", o, a, b: expr(o === ".." ? 5 : LEVEL[o] + (o === "**" ? 0 : 1)) };
+      const b = expr(o === ".." ? 5 : LEVEL[o] + (o === "**" ? 0 : 1));
+      const compare = ["<", ">", "<=", ">="].includes(o);
+      // 1 < x < 10 checks both sides and reads x once
+      if (compare && last === a && a.op === "chain") a.items.push([o, b]);
+      else if (compare && last === a) a = last = { op: "chain", a: a.a, items: [[a.o, a.b], [o, b]] };
+      else { a = { op: "bin", o, a, b }; last = compare ? a : null; }
     }
     if (min === 1 && eat("?")) {
       const yes = expr();
@@ -132,6 +144,8 @@ function parse(src) {
   function statement() {
     const line = t[p].line;
     const s = (op, rest) => ({ op, line, ...rest });
+    if (is("unless") && t[p + 1].v !== "=") { p++; return s("if", { a: { op: "not", a: expr() }, body: block(), other: eat("else") ? block() : [] }); }
+    if (is("loop") && t[p + 1].v === "{") { p++; return s("while", { a: { op: "lit", v: true }, body: block() }); }
     if (eat("throw")) return s("throw", { a: expr() });
     if (eat("const")) { const n = name(); need("="); return s("const", { name: n, a: expr() }); }
     if (eat("every")) return s("every", { a: expr(), body: block() });
@@ -143,6 +157,8 @@ function parse(src) {
     }
     if (eat("enum")) { const n = name(); need("{"); return s("enum", { name: n, items: list("}", name) }); }
     if (eat("daily")) return s("daily", { a: expr(), body: block() });
+    if (eat("autorole")) return s("autorole", { a: expr() });
+    if (eat("socket")) return s("socket", { a: expr(), b: expr() });
     if (eat("welcome")) return s("welcome", { a: expr(), b: expr() });
     if (eat("admin_command")) return s("command", { a: expr(), b: expr(), c: expr(), admin: true });
     if (eat("show")) return s("show", { a: expr() });
@@ -199,6 +215,12 @@ function parse(src) {
       need("=");
       return s("unpack", { names, a: expr() });
     }
+    for (const o of ["++", "--"]) {
+      if (eat(o)) {
+        if (target.op !== "var" && target.op !== "index") fail("cannot assign to this");
+        return s("set", { o: o[0] + "=", target, a: { op: "lit", v: 1 } });
+      }
+    }
     for (const o of ["=", "+=", "-=", "*=", "/=", "**="]) {
       if (eat(o)) {
         if (target.op !== "var" && target.op !== "index") fail("cannot assign to this");
@@ -233,4 +255,22 @@ function parse(src) {
   return program;
 }
 
-module.exports = { lex, parse, suggest };
+function format(code) {
+  const source = code.replace(/\r/g, "");
+  const tokens = lex(source);
+  const keep = new Set();
+  for (const m of source.matchAll(/`[^`]*`|\/\*[\s\S]*?\*\//g)) {
+    const first = source.slice(0, m.index).split("\n").length;
+    for (let i = 1; i < m[0].split("\n").length; i++) keep.add(first + i);
+  }
+  let depth = 0;
+  const out = source.split("\n").map((line, i) => {
+    const braces = tokens.filter((t) => t.line === i + 1 && t.type === "sym" && "{}[]".includes(t.v));
+    const indent = Math.max(0, depth - (/^\s*[}\]]/.test(line) ? 1 : 0));
+    for (const t of braces) depth += "{[".includes(t.v) ? 1 : -1;
+    if (keep.has(i + 1)) return line;
+    return line.trim() ? "  ".repeat(indent) + line.trim() : "";
+  });
+  return out.join("\n");
+}
+module.exports = { lex, parse, suggest, format };

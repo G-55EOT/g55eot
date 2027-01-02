@@ -6,9 +6,10 @@ module.exports = async function startBot(commands) {
   try { discord = require("discord.js"); }
   catch { throw new Error("Install discord.js first: npm install discord.js"); }
 
-  const client = new discord.Client({ intents: [discord.GatewayIntentBits.Guilds, ...(commands.welcome ? [discord.GatewayIntentBits.GuildMembers] : [])] });
+  const client = new discord.Client({ intents: [discord.GatewayIntentBits.Guilds, ...(commands.welcome || commands.autorole ? [discord.GatewayIntentBits.GuildMembers] : [])] });
   const buttons = new Map(), menus = new Map();
   client.on("guildMemberAdd", async (member) => {
+    if (commands.autorole) member.roles.add(commands.autorole).catch((e) => console.log("EOT bot error: " + e.message));
     const w = commands.welcome;
     const channel = w && member.guild.channels.cache.get(w.channel);
     if (channel) channel.send({ content: w.message.replaceAll("{user}", `<@${member.id}>`).slice(0, 2000), allowedMentions: { users: [member.id] } }).catch(() => {});
@@ -24,7 +25,17 @@ module.exports = async function startBot(commands) {
   client.on("interactionCreate", async (i) => {
     if (i.isButton()) {
       const reply = buttons.get(i.customId);
+      if (reply?.fields) return i.showModal({
+        custom_id: i.customId, title: reply.title,
+        components: reply.fields.map((label, n) => ({ type: 1, components: [{ type: 4, custom_id: "f" + n, label, style: 1, max_length: 300 }] })),
+      }).catch((e) => console.log("EOT bot error: " + e.message));
       return i.reply({ content: reply ?? "This button has expired", flags: 64, allowedMentions: { parse: [] } }).catch(() => {});
+    }
+    if (i.isModalSubmit()) {
+      const form = buttons.get(i.customId);
+      let content = form?.reply ?? "This form has expired";
+      form?.fields.forEach((label, n) => { content = content.replaceAll(`{${label}}`, () => i.fields.getTextInputValue("f" + n)); });
+      return i.reply({ content: content.slice(0, 2000), flags: 64, allowedMentions: { parse: [] } }).catch(() => {});
     }
     if (i.isStringSelectMenu()) {
       const replies = menus.get(i.customId), choice = i.values[0];
@@ -46,7 +57,11 @@ module.exports = async function startBot(commands) {
       if (answer instanceof Map && answer.has("button")) {
         if (buttons.size >= 500) buttons.delete(buttons.keys().next().value);
         const id = "eot-" + i.id;
-        buttons.set(id, String(answer.get("reply") ?? "Clicked").slice(0, 2000));
+        const reply = String(answer.get("reply") ?? "Clicked").slice(0, 2000);
+        const form = answer.get("form");
+        buttons.set(id, Array.isArray(form) && form.length
+          ? { title: String(answer.get("button")).slice(0, 45), fields: form.slice(0, 5).map((x) => String(x).slice(0, 45)), reply }
+          : reply);
         components.push({ type: 1, components: [{ type: 2, style: 1, custom_id: id, label: String(answer.get("button")).slice(0, 80) }] });
       }
       if (answer instanceof Map && Array.isArray(answer.get("menu"))) {
